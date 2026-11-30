@@ -1,0 +1,7 @@
+# Copia este archivo como .dev.vars. Valores solo para desarrollo local.
+DEMO_USUARIO=revisor
+DEMO_CLAVE=solo-local-cambiar
+SESSION_SECRET=solo-local-cambiar-por-un-valor-largo-aleatorio
+# Se completan al encender los conectores reales:
+MODELO_API_KEY=solo-local-modelo
+GEMINI_API_KEY=
