@@ -9,3 +9,7 @@ worker-configuration.d.ts
 datos/
 *.xlsx
 *.csv
+datos/**/*.json
+datos/**/*.parquet
+*.parquet
+__pycache__/
