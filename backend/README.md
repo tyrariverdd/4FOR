@@ -8,6 +8,8 @@ Navegador → Vercel (reenvía /api/*) → Worker ─┬→ D1
                                               └→ Gemini  (mock | api | plantilla)
 ```
 
+Con resultados del pipeline por lotes del equipo del modelo hay un paso más, solo en local: ver «Integración con el pipeline de datos».
+
 ## Levantarlo en local
 
 Requiere Node 22 o superior.
@@ -22,9 +24,9 @@ npm run dev
 - Documentación para el frontend: `http://localhost:8787/api/openapi.json`
 - Usuario y clave locales: los de `.dev.vars`
 
-Otros comandos: `npm test`, `npm run check` (tipos), `npm run build` (empaqueta sin desplegar). El convertidor local tiene sus propias pruebas (ver «Cargar resultados del modelo»).
+Otros comandos: `npm test`, `npm run check` (tipos), `npm run build` (empaqueta sin desplegar). El convertidor local y el servicio del modelo tienen sus propias pruebas de Python (ver «Cargar resultados del modelo» e «Integración con el pipeline de datos»).
 
-**Al actualizar desde una versión anterior:** aplicar las migraciones (`npm run db:local`, o `wrangler d1 migrations apply DB --remote` al desplegar) y crear corridas nuevas de ambos niveles. Las migraciones 0003 y 0004 agregan versiones de reglas nuevas, así que las corridas anteriores quedan `desactualizada`. La 0004 además permite `producto` y `modelo_rastreador` nulos y agrega `n_cuota` a las cuotas (las ficticias lo toman de su sufijo `C1`/`C2`); funciona con la base ya poblada.
+**Al actualizar desde una versión anterior:** aplicar las migraciones (`npm run db:local`, o `wrangler d1 migrations apply DB --remote` al desplegar) y crear corridas nuevas de ambos niveles. Las migraciones 0003 y 0004 agregan versiones de reglas nuevas, así que las corridas anteriores quedan `desactualizada`. La 0004 además permite `producto` y `modelo_rastreador` nulos y agrega `n_cuota` a las cuotas (las ficticias lo toman de su sufijo `C1`/`C2`); funciona con la base ya poblada. La 0005 agrega `activo` a contratos y cuotas (todo lo existente queda activo) y no cambia las reglas.
 
 ## Primer recorrido
 
@@ -48,6 +50,8 @@ Todas las respuestas indican su `origen`. Los errores tienen la forma `{"error":
 | `POST /api/v1/contratos/importar` | Hasta 1000 contratos. `producto` y `modelo_rastreador` son obligatorios como clave pero admiten `null` (un producto `null` nunca está excluido) |
 | `GET /api/v1/cuotas` | Lista priorizada de cuotas: `solo_alertas`, `motivo`, `id_contrato`, `corrida`, `desde`, `limite` |
 | `POST /api/v1/cuotas/importar` | Hasta 1000 cuotas, cada una con `n_cuota` (entero desde 1). Si falta algún contrato, o un `(id_contrato, n_cuota)` se repite o choca con otra cuota guardada, responde 422 y no importa nada |
+| `GET /api/v1/integracion` | Estado de la conexión con el servicio del modelo: `{modo, conectado, modelo, error}`. Nunca responde 5xx por una falla del servicio |
+| `POST /api/v1/integracion/actualizar` | Sin cuerpo. Solo con `MODELO_MODO=api`: sincroniza contratos y cuotas desde el servicio y publica las corridas de los niveles disponibles |
 | `POST /api/v1/contratos/{id}/analisis`, `POST …/decisiones` | Propuesta del agente y decisión de la persona |
 | `GET` y `PUT /api/v1/reglas` | Reglas versionadas |
 | `GET /api/v1/export.csv?nivel=contrato\|cuota` | CSV de la última corrida publicada del nivel |
@@ -97,7 +101,7 @@ Un servidor que imita ambas rutas: `npm run modelo:falso`. Para probar contra é
 
 ## Cargar resultados del modelo (archivo)
 
-El equipo del modelo no expone una API: corre un proceso por lotes en Python que deja un parquet de features y un CSV de predicciones. Se cargan por la vía de `archivo` de `POST /api/v1/corridas`, con el mismo control de validez que las demás. Los archivos con datos reales se generan y se cargan **en local** (`DATOS=reales` solo con `wrangler dev`, nunca en el despliegue público) y se borran al cierre, igual que `.wrangler/`.
+El pipeline del equipo del modelo no expone una API: corre un proceso por lotes en Python que deja un parquet de features y un CSV de predicciones. Esos archivos se cargan por la vía de `archivo` de `POST /api/v1/corridas`, con el mismo control de validez que las demás (o por HTTP con el servicio de la siguiente sección). Los archivos con datos reales se generan y se cargan **en local** (`DATOS=reales` solo con `wrangler dev`, nunca en el despliegue público) y se borran al cierre, igual que `.wrangler/`.
 
 El convertidor `scripts/convertir_modelo.py` necesita Python 3.10 o superior, `pandas` y `pyarrow` (no van en `package.json`). Conviene un entorno virtual fuera del repositorio:
 
@@ -127,7 +131,7 @@ npx wrangler d1 execute DB --local --persist-to datos/estado --yes --file script
 npx wrangler dev --persist-to datos/estado --var DATOS:reales
 ```
 
-Orden de carga, enviando cada JSON tal cual con la sesión iniciada: `contratos.json` a `POST /api/v1/contratos/importar`, `cuotas.json` a `POST /api/v1/cuotas/importar`, `corrida_contrato.json` y después `corrida_cuota.json` a `POST /api/v1/corridas`. Con cortes distintos, cargar primero el más antiguo: un contrato con `fecha_estado` posterior al corte impide repetir un corte anterior.
+Orden de carga, enviando cada JSON tal cual con la sesión iniciada: `contratos.json` a `POST /api/v1/contratos/importar`, `cuotas.json` a `POST /api/v1/cuotas/importar`, `corrida_contrato.json` y después `corrida_cuota.json` a `POST /api/v1/corridas`. Con cortes distintos, cargar primero el más antiguo: un contrato con `fecha_estado` posterior al corte impide repetir un corte anterior. Lo cargado que no sea de este lote sigue activo: con la ruta por HTTP esto se hace solo.
 
 Lo que el pipeline no da llega como `null`: días seguidos sin movimiento, variación del día de pago, producto y rastreador. Con los umbrales de la versión 3 de las reglas (uso relativo 0.7 y cobertura 0.6, los del modelo) el motivo lo calcula el backend con los indicadores que sí llegan.
 
@@ -136,6 +140,59 @@ Pruebas del convertidor (con datos inventados, sin red):
 ```powershell
 & $env:TEMP\venv-modelo\Scripts\python -m unittest scripts/test_convertir_modelo.py
 ```
+
+## Integración con el pipeline de datos
+
+El pipeline no tiene endpoints. `servicio_modelo/servidor.py` lee sus resultados (los mismos parquet y CSV del convertidor, con las mismas reglas de fuga temporal) y los publica por HTTP con el contrato que ya usa el Worker. Solo biblioteca estándar más pandas y pyarrow.
+
+```text
+parquet + CSV ──→ servicio_modelo/servidor.py ──→ Worker ──→ D1
+ (pipeline)        127.0.0.1:8001, x-api-key      /api/v1/integracion/actualizar
+```
+
+El servicio escucha solo en `127.0.0.1`, exige `MODELO_API_KEY` (12 caracteres o más, la misma que usa el Worker) y no registra ids ni cuerpos. Cada nivel (contrato y cuota) se carga al iniciar; uno con posible fuga temporal o entrada inválida queda `disponible: false` sin tumbar al otro. Si ninguno queda disponible termina con código 1, o 2 si fue por fuga.
+
+**Demostración con datos inventados** (3 terminales, en la carpeta `backend`). Los comandos de Python usan el `python` del PATH, que debe tener pandas y pyarrow: conviene activar el entorno virtual de la sección anterior en cada terminal.
+
+```powershell
+# Terminal 1: genera los datos inventados y arranca el servicio
+$env:MODELO_API_KEY = "solo-local-modelo"
+npm run integracion:demo
+npm run integracion:servicio
+```
+```powershell
+# Terminal 2: aplica las migraciones en datos/estado-integracion y arranca el Worker con MODELO_MODO=api
+npm run dev:integracion
+```
+```powershell
+# Terminal 3: inicia sesión (usuario y clave de .dev.vars) y actualiza
+curl.exe -c cookies.txt -H "content-type: application/json" -d '{\"usuario\":\"…\",\"clave\":\"…\"}' http://localhost:8787/api/v1/sesion
+curl.exe -b cookies.txt -X POST http://localhost:8787/api/v1/integracion/actualizar
+```
+
+Así el servicio escucha en el puerto 8001 (el de `MODELO_API_URL`). `.dev.vars` debe tener la misma `MODELO_API_KEY`. Para otros puertos: `npm run integracion:servicio -- --puerto 8011` y `npm run dev:integracion -- --port 8798 --var MODELO_API_URL:http://127.0.0.1:8011`. `python servicio_modelo/generar_demo.py --salida datos/demo --con-fuga` genera cuotas con fuga temporal para ver el rechazo: el nivel cuota queda `no_disponible` y el de contrato se publica igual.
+
+`GET /api/v1/integracion` muestra el estado. `POST /api/v1/integracion/actualizar` (sin cuerpo): lee `/health`, trae los catálogos (`/v1/contratos`, `/v1/cuotas`), los sincroniza en una sola transacción y crea las corridas de los niveles disponibles, primero el corte más antiguo (si empatan, contrato). Lo que el servicio ya no publica se **desactiva** (columna `activo`), no se borra: las corridas nuevas cubren solo lo activo y las anteriores siguen mostrando su historial. Importar de nuevo un contrato o cuota lo reactiva. Un nivel que falla no impide el otro y conserva su última corrida publicada; si ninguna se publica, responde 502 con el detalle por nivel. Un catálogo inválido o vacío, o una corrida en proceso, no cambian nada.
+
+**Con datos reales: solo en local y con autorización.** Crear `datos/servicio.json` (plantilla sin datos: `servicio_modelo/servicio.ejemplo.json`; las rutas son relativas a su carpeta) y arrancar `python servicio_modelo/servidor.py --config datos/servicio.json`. Usar una base local separada (ver la sección anterior) y el Worker con `npx wrangler dev --persist-to datos/estado --var DATOS:reales --var MODELO_MODO:api`. Con `DATOS=reales` no hay filtro de ids `DEMO-*`, por eso nunca se usa en el despliegue público.
+
+**Errores comunes**
+
+| Síntoma | Causa |
+|---|---|
+| El servicio termina con «Falta MODELO_API_KEY» | Definir la variable en esa terminal (12 caracteres o más) |
+| `integracion` responde `conectado: false` con `modelo_sin_conexion` | El servicio no está en marcha o el puerto no coincide con `MODELO_API_URL` |
+| `modelo_error` | La clave del Worker (`.dev.vars`) no es la del servicio |
+| `modelo_simulado` (409) | Falta `--var MODELO_MODO:api` |
+| `fuga_temporal_modelo` o nivel `no_disponible` con `fuga_temporal` | Los datos llegan al vencimiento o después del corte; corregir el pipeline, no se recorta |
+| `datos_no_permitidos` | Con `DATOS=ficticios` solo se aceptan ids `DEMO-*` |
+| `n_cuota_en_conflicto` | Una cuota guardada con otro id ya usa ese número en el contrato |
+
+Pruebas de Python (datos inventados): `python -m unittest servicio_modelo/test_servidor.py scripts/test_convertir_modelo.py`.
+
+**Al cierre se borra `datos/`** (ignorada por Git), junto con `.wrangler/`, `cookies.txt` y cualquier copia local.
+
+**El Worker en la nube no puede llegar a `127.0.0.1`.** Para usar esta ruta desde un despliegue haría falta un servicio con una URL https autorizada, y solo con datos ficticios. Si no, usar el archivo (`archivo` de `POST /api/v1/corridas`) desde una instalación local.
 
 ## Cómo se decide el motivo y la acción
 
@@ -247,4 +304,5 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 - Hay un solo usuario de demostración, sin roles.
 - Cada corrida corresponde a una fecha de corte; si hay varias, se exporta una por una con `?corrida=`.
 - Falta el archivo `LICENSE` MIT con el nombre del equipo.
-- Para cada corrida, los contratos deben tener `fecha_estado` menor o igual a `fecha_corte`. Si se cargan estados más nuevos ya no se puede repetir un corte anterior: crear primero las corridas con el corte más antiguo.
+- Para cada corrida, los contratos activos deben tener `fecha_estado` menor o igual a `fecha_corte`. Si se cargan estados más nuevos ya no se puede repetir un corte anterior: crear primero las corridas con el corte más antiguo (`integracion/actualizar` ya lo hace así).
+- El servicio del modelo escucha solo en `127.0.0.1`: un Worker desplegado en la nube no lo alcanza.
