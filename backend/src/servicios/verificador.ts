@@ -1,6 +1,8 @@
-import { ACCIONES_SIN_MENSAJE, type PrediccionModelo, type PropuestaAgente, type Reglas } from "../esquemas";
+import { ACCIONES_SIN_MENSAJE, type Motivo, type PrediccionModelo, type PropuestaAgente, type Reglas } from "../esquemas";
+import { accionesPermitidas, type ContextoAcciones } from "./motivos";
 
-export type Prediccion = Omit<PrediccionModelo, "id_contrato">;
+/** Predicción ya resuelta: el motivo siempre está definido. */
+export type Prediccion = Pick<PrediccionModelo, "probabilidad" | "confianza" | "dias_con_senal" | "evidencias"> & { motivo: Motivo };
 
 const normalizar = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
@@ -23,10 +25,10 @@ export function motivosPermitidos(p: Prediccion): string[] {
 }
 
 /** Devuelve la lista de problemas; vacía significa que la propuesta puede mostrarse a una persona. */
-export function verificar(x: PropuestaAgente, p: Prediccion, reglas: Reglas): string[] {
+export function verificar(x: PropuestaAgente, p: Prediccion, reglas: Reglas, ctx: ContextoAcciones): string[] {
   const errores = revisarMensaje(x.accion, x.mensaje, reglas);
   if (!motivosPermitidos(p).includes(x.motivo)) errores.push(`Motivo no permitido: ${x.motivo}`);
-  if (!reglas.acciones_por_motivo[x.motivo].includes(x.accion)) errores.push(`Acción no permitida para ${x.motivo}: ${x.accion}`);
+  if (!accionesPermitidas(x.motivo, ctx, reglas).includes(x.accion)) errores.push(`Acción no permitida para ${x.motivo}: ${x.accion}`);
   const senales = new Set(p.evidencias.map((e) => e.senal));
   for (const s of x.evidencias_usadas) if (!senales.has(s)) errores.push(`Evidencia inexistente: ${s}`);
   const respaldados = new Set<number>();
