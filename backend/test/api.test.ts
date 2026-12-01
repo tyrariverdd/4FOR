@@ -544,7 +544,7 @@ describe("predicción por cuota", () => {
 describe("migraciones 0003 y 0004", () => {
   it("conserva el umbral, el porcentaje y los demás valores de las reglas vigentes", async () => {
     await limpiarBase();
-    await applyD1Migrations(env.DB, migraciones().filter((m) => !m.name.includes("0003") && !m.name.includes("0004")));
+    await applyD1Migrations(env.DB, migraciones().filter((m) => !["0003", "0004", "0005"].some((n) => m.name.includes(n))));
     const v1 = JSON.parse((await env.DB.prepare("SELECT contenido FROM reglas WHERE version = 1").first<{ contenido: string }>())!.contenido);
     expect(v1.limites).toBeUndefined();
     const modificadas = { ...v1, umbral_dias: 5, ventana_dias: 10, porcentaje_alerta: 12.5, base_alerta: "elegibles", productos_excluidos: ["B"], max_caracteres_mensaje: 200, textos_prohibidos: ["algo"] };
@@ -574,7 +574,7 @@ describe("migraciones 0003 y 0004", () => {
   });
   it("0004 actualiza una base ya poblada sin romper claves foráneas ni perder filas", async () => {
     await limpiarBase();
-    await applyD1Migrations(env.DB, migraciones().filter((m) => !m.name.includes("0004")));
+    await applyD1Migrations(env.DB, migraciones().filter((m) => !["0004", "0005"].some((n) => m.name.includes(n))));
     const aplicar = (sql: string, ...v: unknown[]) => env.DB.prepare(sql).bind(...v).run();
     await aplicar("INSERT INTO cuotas (id_cuota, id_contrato, fecha_vencimiento, estado) VALUES ('DEMO-001-XA', 'DEMO-001', '2026-06-30', 'pendiente'), ('DEMO-001-XB', 'DEMO-001', '2026-06-20', 'pagada')");
     await aplicar("INSERT INTO corridas (id, nivel, fecha_corte, reglas_version, origen, estado, total, creada_en, publicada_en) VALUES ('c1', 'contrato', '2026-06-15', 2, 'mock', 'publicada', 1, '2026-06-15T00:00:00.000Z', '2026-06-15T00:00:00.000Z'), ('c2', 'cuota', '2026-06-15', 2, 'mock', 'publicada', 1, '2026-06-15T00:00:00.000Z', '2026-06-15T00:00:00.000Z')");
@@ -587,7 +587,7 @@ describe("migraciones 0003 y 0004", () => {
     await applyD1Migrations(env.DB, migraciones());
 
     expect((await env.DB.prepare("PRAGMA foreign_key_check").all()).results).toEqual([]);
-    expect((await env.DB.prepare("SELECT * FROM contratos ORDER BY id_contrato").all()).results).toEqual(antes);
+    expect((await env.DB.prepare("SELECT id_contrato, producto, modelo_rastreador, fecha_estado, dias_atraso FROM contratos ORDER BY id_contrato").all()).results).toEqual(antes);
     const cuenta = async (t: string) => (await env.DB.prepare(`SELECT count(*) AS n FROM ${t}`).first<{ n: number }>())!.n;
     expect([await cuenta("contratos"), await cuenta("cuotas"), await cuenta("corridas"), await cuenta("predicciones"), await cuenta("predicciones_cuota"), await cuenta("analisis"), await cuenta("decisiones")]).toEqual([50, 77, 2, 1, 1, 1, 1]);
     // Las ficticias toman su sufijo; las demás siguen desde el 3 por vencimiento.
@@ -1011,5 +1011,5 @@ describe("ajustes de alertas, motivos y cuotas", () => {
 it("publica la documentación OpenAPI", async () => {
   const d = await leer(await pedir("/openapi.json", "GET", undefined, ""));
   expect(Object.keys(d.paths)).toEqual(expect.arrayContaining(["/api/v1/contratos/{id}/analisis", "/api/v1/cuotas", "/api/v1/cuotas/importar"]));
-  expect(d.info.version).toBe("0.3.0");
+  expect(d.info.version).toBe("0.4.0");
 });
