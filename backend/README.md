@@ -22,9 +22,9 @@ npm run dev
 - Documentación para el frontend: `http://localhost:8787/api/openapi.json`
 - Usuario y clave locales: los de `.dev.vars`
 
-Otros comandos: `npm test`, `npm run check` (tipos), `npm run build` (empaqueta sin desplegar).
+Otros comandos: `npm test`, `npm run check` (tipos), `npm run build` (empaqueta sin desplegar). El convertidor local tiene sus propias pruebas (ver «Cargar resultados del modelo»).
 
-**Al actualizar desde una versión anterior:** aplicar las migraciones (`npm run db:local`, o `wrangler d1 migrations apply DB --remote` al desplegar) y crear corridas nuevas de ambos niveles. La migración 0003 agrega una versión de reglas nueva, así que las corridas anteriores quedan `desactualizada`.
+**Al actualizar desde una versión anterior:** aplicar las migraciones (`npm run db:local`, o `wrangler d1 migrations apply DB --remote` al desplegar) y crear corridas nuevas de ambos niveles. Las migraciones 0003 y 0004 agregan versiones de reglas nuevas, así que las corridas anteriores quedan `desactualizada`. La 0004 además permite `producto` y `modelo_rastreador` nulos y agrega `n_cuota` a las cuotas (las ficticias lo toman de su sufijo `C1`/`C2`); funciona con la base ya poblada.
 
 ## Primer recorrido
 
@@ -45,16 +45,16 @@ Todas las respuestas indican su `origen`. Los errores tienen la forma `{"error":
 | `POST /api/v1/corridas` | Pide predicciones y las publica. Acepta `nivel` (`contrato` por defecto o `cuota`) y `archivo` con el esquema de ese nivel (otro esquema da 422) |
 | `GET /api/v1/corridas/{id}` | Estado de una corrida |
 | `GET /api/v1/contratos`, `GET /api/v1/contratos/{id}` | Lista priorizada y ficha (con `cuotas` y `corrida_cuotas`) |
-| `POST /api/v1/contratos/importar` | Hasta 1000 contratos |
+| `POST /api/v1/contratos/importar` | Hasta 1000 contratos. `producto` y `modelo_rastreador` son obligatorios como clave pero admiten `null` (un producto `null` nunca está excluido) |
 | `GET /api/v1/cuotas` | Lista priorizada de cuotas: `solo_alertas`, `motivo`, `id_contrato`, `corrida`, `desde`, `limite` |
-| `POST /api/v1/cuotas/importar` | Hasta 1000 cuotas. Si falta algún contrato responde 422 con la cuenta y no importa nada |
+| `POST /api/v1/cuotas/importar` | Hasta 1000 cuotas, cada una con `n_cuota` (entero desde 1). Si falta algún contrato, o un `(id_contrato, n_cuota)` se repite o choca con otra cuota guardada, responde 422 y no importa nada |
 | `POST /api/v1/contratos/{id}/analisis`, `POST …/decisiones` | Propuesta del agente y decisión de la persona |
 | `GET` y `PUT /api/v1/reglas` | Reglas versionadas |
 | `GET /api/v1/export.csv?nivel=contrato\|cuota` | CSV de la última corrida publicada del nivel |
 
 La «última publicada» se lleva **por nivel**: publicar cuotas no reemplaza la corrida de contratos, ni al revés. Contratos, ficha, análisis y decisiones usan el nivel contrato; pedir `?corrida=` de otro nivel da 409.
 
-El CSV de contratos es `id_contrato,fecha_corte,probabilidad` y el de cuotas `id_cuota,fecha_corte,probabilidad`. El archivo se llama `predicciones_<nivel>_<fecha>_<origen>.csv`. Una corrida del modelo falso se rechaza salvo con `permitir_mock=true`.
+El CSV de contratos es `id_contrato,fecha_corte,probabilidad` y el de cuotas `id_contrato,n_cuota,fecha_vencimiento,probabilidad`, ordenado por contrato y número de cuota. El CSV oficial con datos reales lo genera el equipo del modelo en local (ver «Cargar resultados del modelo»); el que sale de aquí solo sirve para revisar. El archivo se llama `predicciones_<nivel>_<fecha>_<origen>.csv`. Una corrida del modelo falso se rechaza salvo con `permitir_mock=true`.
 
 ## Para el equipo del modelo
 
@@ -95,12 +95,54 @@ Si no se cumple lo de `datos_hasta`, la corrida falla con 502 `fuga_temporal_mod
 
 Un servidor que imita ambas rutas: `npm run modelo:falso`. Para probar contra él: `npx wrangler dev --var MODELO_MODO:api`.
 
+## Cargar resultados del modelo (archivo)
+
+El equipo del modelo no expone una API: corre un proceso por lotes en Python que deja un parquet de features y un CSV de predicciones. Se cargan por la vía de `archivo` de `POST /api/v1/corridas`, con el mismo control de validez que las demás. Los archivos con datos reales se generan y se cargan **en local** (`DATOS=reales` solo con `wrangler dev`, nunca en el despliegue público) y se borran al cierre, igual que `.wrangler/`.
+
+El convertidor `scripts/convertir_modelo.py` necesita Python 3.10 o superior, `pandas` y `pyarrow` (no van en `package.json`). Conviene un entorno virtual fuera del repositorio:
+
+```powershell
+python -m venv $env:TEMP\venv-modelo
+& $env:TEMP\venv-modelo\Scripts\python -m pip install pandas pyarrow
+```
+```powershell
+& $env:TEMP\venv-modelo\Scripts\python scripts\convertir_modelo.py --features RUTA.parquet --predicciones RUTA.csv --nivel cuota --fecha-corte AAAA-MM-DD --modelo-usa-gps si --version V --salida datos
+```
+
+- `--nivel contrato|cuota`. Escribe en `--salida` `contratos.json`, `cuotas.json` (solo nivel cuota) y `corrida_<nivel>.json`; `datos/` ya está en `.gitignore` y nunca se versiona.
+- Columnas de `--predicciones`: `probabilidad` y, por defecto, `id_contrato` (`--col-contrato`), `n_cuota` (`--col-cuota`) y `fecha_vencimiento` (`--col-fecha`); las dos últimas solo en nivel cuota. En el parquet, `contrato`, `n_cuota` y `fecha_esp` (`--features-col-contrato`, `--features-col-cuota`, `--features-col-fecha`). Opcionales: `--modelo-id` (`pipeline`), `--umbral-dias` (7), `--ventana-dias` (14).
+- `--modelo-usa-gps si|no` indica si el modelo usó GPS. Con `no`, lo que llegue al vencimiento se descarta y se usa solo la fecha de pagos. El convertidor imprime solo conteos, nunca ids ni probabilidades.
+- Se **niega a escribir** (código de salida 2) si encuentra una posible fuga: datos que llegan al vencimiento o después, o posteriores a la fecha de corte. Declara siempre la fecha verdadera, nunca la recorta. Con entrada inválida (columnas faltantes, duplicados, claves que no coinciden, probabilidad fuera de [0, 1], fechas o ids inválidos) sale con código 1 y no escribe nada.
+- `--prefijo-demo` renombra los ids a `DEMO-0001`… de forma estable, **solo para probar con datos inventados**; no anonimiza datos reales. Un ejemplo ficticio generado así: [corrida-cuota.json](docs/ejemplos/corrida-cuota.json).
+
+**Usar una base local separada.** Una corrida cubre todo lo cargado, así que los contratos de demostración no pueden mezclarse con los del modelo. Estos comandos crean la base dentro de `datos/` (ignorada por Git) y no tocan la de demostración:
+
+```powershell
+npx wrangler d1 migrations apply DB --local --persist-to datos/estado
+```
+```powershell
+npx wrangler d1 execute DB --local --persist-to datos/estado --yes --file scripts/quitar-demo.sql
+```
+```powershell
+npx wrangler dev --persist-to datos/estado --var DATOS:reales
+```
+
+Orden de carga, enviando cada JSON tal cual con la sesión iniciada: `contratos.json` a `POST /api/v1/contratos/importar`, `cuotas.json` a `POST /api/v1/cuotas/importar`, `corrida_contrato.json` y después `corrida_cuota.json` a `POST /api/v1/corridas`. Con cortes distintos, cargar primero el más antiguo: un contrato con `fecha_estado` posterior al corte impide repetir un corte anterior.
+
+Lo que el pipeline no da llega como `null`: días seguidos sin movimiento, variación del día de pago, producto y rastreador. Con los umbrales de la versión 3 de las reglas (uso relativo 0.7 y cobertura 0.6, los del modelo) el motivo lo calcula el backend con los indicadores que sí llegan.
+
+Pruebas del convertidor (con datos inventados, sin red):
+
+```powershell
+& $env:TEMP\venv-modelo\Scripts\python -m unittest scripts/test_convertir_modelo.py
+```
+
 ## Cómo se decide el motivo y la acción
 
 **Motivo.** Se revisa en este orden y gana la primera regla que se cumple:
 
 1. Atraso grande (por defecto, 7 días o más): `atraso_grande`.
-2. Señal poco confiable (faltan datos o hay menos de la mitad de los días observados): `sin_senal`. Sin señal no se habla de inactividad: aquí no se mira uso ni movimiento.
+2. Señal poco confiable (faltan datos o hay menos del 60 % de los días observados, según `cobertura_senal_minima`): `sin_senal`. Sin señal no se habla de inactividad: aquí no se mira uso ni movimiento.
 3. Varios días seguidos sin moverse: `unidad_detenida`.
 4. Usa la unidad menos de lo habitual: `menos_trabajo`.
 5. Paga en días muy variables: `pagos_irregulares`.
@@ -196,7 +238,8 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 
 - Las reglas, los límites (días de atraso, cobertura, uso mínimo, etc.), las acciones y los textos iniciales son ejemplos **por validar con negocio**.
 - La verificación de `datos_hasta` confía en lo que declara el modelo: el backend no puede comprobar con qué datos se calculó.
-- Las columnas del CSV de cuotas y el evento por cuota están por confirmar con la plantilla oficial.
+- El CSV oficial se genera en el pipeline del modelo, con su plantilla; el de este backend es para revisar.
+- El pipeline por lotes no entrega días seguidos sin movimiento, variación del día de pago, producto ni rastreador: llegan como `null` y esas reglas no se activan.
 - Falta medir el uso de CPU con más filas.
 - El verificador detecta cifras escritas con dígitos, no en palabras. Por eso siempre revisa una persona.
 - Cualquier cambio de reglas exige una corrida nueva antes de gestionar casos.
