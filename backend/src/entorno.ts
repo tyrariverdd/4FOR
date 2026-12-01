@@ -45,9 +45,9 @@ export function secreto(nombre: string, valor: string | undefined): string {
 
 export const modoDatos = (env: Entorno) => opcion("DATOS", env.DATOS, ["ficticios", "reales"] as const);
 
-/** Con datos ficticios solo se aceptan contratos DEMO-*: el despliegue público no puede recibir datos reales. */
+/** Con datos ficticios solo se aceptan ids DEMO-* (contratos y cuotas): el despliegue público no puede recibir datos reales. */
 export function exigirIdsPermitidos(env: Entorno, ids: string[]): void {
   if (modoDatos(env) === "ficticios" && ids.some((id) => !id.startsWith("DEMO-"))) {
-    throw new ErrorApp(422, "datos_no_permitidos", "Con DATOS=ficticios solo se aceptan contratos con prefijo DEMO-");
+    throw new ErrorApp(422, "datos_no_permitidos", "Con DATOS=ficticios solo se aceptan ids de contrato y de cuota con prefijo DEMO-");
   }
 }

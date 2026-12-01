@@ -1,16 +1,29 @@
 import { z } from "@hono/zod-openapi";
 
-export const MOTIVOS = ["menos_trabajo", "unidad_detenida", "trabaja_pero_se_atrasa", "sin_senal", "atraso_recurrente", "sin_alerta"] as const;
-export const ACCIONES = ["mensaje_apoyo", "conversar_fecha", "consultar_averia", "facilitar_canal_pago", "revision_tecnica", "asignar_gestor", "no_contactar"] as const;
+export const MOTIVOS = ["menos_trabajo", "unidad_detenida", "trabaja_pero_se_atrasa", "sin_senal", "pagos_irregulares", "atraso_recurrente", "atraso_grande", "sin_alerta", "riesgo_por_revisar"] as const;
+/** El modelo no puede enviar riesgo_por_revisar: lo asigna el backend a una alerta sin motivo. */
+export const MOTIVOS_MODELO = ["menos_trabajo", "unidad_detenida", "trabaja_pero_se_atrasa", "sin_senal", "pagos_irregulares", "atraso_recurrente", "atraso_grande", "sin_alerta"] as const;
+export const ACCIONES = [
+  "mensaje_apoyo", "recordatorio", "proponer_cambio_fecha", "evaluar_pago_fraccionado", "consultar_averia", "evaluar_pausa",
+  "facilitar_canal_pago", "revision_tecnica", "revision_humana", "asignar_gestor", "no_contactar",
+] as const;
 /** Gestiones internas: no llevan mensaje para la persona titular. */
-export const ACCIONES_SIN_MENSAJE: readonly string[] = ["revision_tecnica", "asignar_gestor", "no_contactar"];
+export const ACCIONES_SIN_MENSAJE: readonly string[] = ["evaluar_pausa", "revision_tecnica", "revision_humana", "asignar_gestor", "no_contactar"];
+/** Opciones que la empresa debe autorizar antes de ofrecerse. */
+export const ACCIONES_CON_AUTORIZACION: readonly string[] = ["proponer_cambio_fecha", "evaluar_pago_fraccionado", "evaluar_pausa"];
+export const requiereAutorizacion = (accion: string | null) => accion !== null && ACCIONES_CON_AUTORIZACION.includes(accion);
+export const NIVELES = ["contrato", "cuota"] as const;
+export const ESTADOS_CUOTA = ["pendiente", "pagada", "refinanciada"] as const;
 
 export const Motivo = z.enum(MOTIVOS);
+export const MotivoModelo = z.enum(MOTIVOS_MODELO);
 export const Accion = z.enum(ACCIONES);
+export const Nivel = z.enum(NIVELES);
 export const Confianza = z.enum(["alta", "media", "baja"]);
 export const Producto = z.enum(["A", "B", "C"]);
 export const Fecha = z.iso.date();
 export const IdContrato = z.string().min(1).max(64).regex(/^[A-Za-z0-9_-]+$/);
+export const IdCuota = IdContrato;
 
 // ---------- Contrato con la API del modelo ----------
 export const PeticionModelo = z.object({
@@ -19,32 +32,80 @@ export const PeticionModelo = z.object({
   ventana_dias: z.int(),
   contratos: z.array(IdContrato).min(1).max(100),
 });
+export const CuotaPedida = z.strictObject({ id_cuota: IdCuota, id_contrato: IdContrato, fecha_vencimiento: Fecha });
+export const PeticionCuotas = z.object({
+  fecha_corte: Fecha,
+  umbral_dias: z.int(),
+  cuotas: z.array(CuotaPedida).min(1).max(100),
+});
 export const Evidencia = z.strictObject({
   senal: z.string().regex(/^[a-z0-9_]{1,60}$/),
   valor: z.number(),
   habitual: z.number().nullable().optional(),
   unidad: z.string().max(20).optional(),
 });
-export const PrediccionModelo = z.strictObject({
-  id_contrato: IdContrato,
+/** Cada campo es obligatorio, pero admite null cuando el modelo no lo puede calcular. */
+export const Indicadores = z.strictObject({
+  dias_observados: z.int().min(1).nullable(),
+  dias_sin_movimiento: z.int().min(0).nullable(),
+  uso_relativo: z.number().min(0).nullable().describe("1 equivale a su uso habitual"),
+  pagos_a_tiempo: z.int().min(0).nullable(),
+  pagos_evaluados: z.int().min(0).nullable(),
+  variacion_dias_pago: z.number().min(0).nullable().describe("Cuánto varía el día en que paga"),
+});
+const coherente = (p: { dias_con_senal: number | null; indicadores?: z.infer<typeof Indicadores> }, ctx: z.core.$RefinementCtx) => {
+  const i = p.indicadores;
+  if (!i) return;
+  if (i.pagos_a_tiempo !== null && i.pagos_evaluados !== null && i.pagos_a_tiempo > i.pagos_evaluados) {
+    ctx.addIssue({ code: "custom", path: ["indicadores", "pagos_a_tiempo"], message: "pagos_a_tiempo no puede superar a pagos_evaluados" });
+  }
+  if (i.dias_observados !== null && p.dias_con_senal !== null && p.dias_con_senal > i.dias_observados) {
+    ctx.addIssue({ code: "custom", path: ["dias_con_senal"], message: "dias_con_senal no puede superar a dias_observados" });
+  }
+};
+const baseprediccion = {
   probabilidad: z.number().min(0).max(1),
   confianza: Confianza,
   dias_con_senal: z.int().min(0).max(366).nullable(),
-  motivo: Motivo,
+  motivo: MotivoModelo.optional(),
   evidencias: z.array(Evidencia).max(10),
-});
+  indicadores: Indicadores.optional(),
+};
+export const PrediccionModelo = z.strictObject({ id_contrato: IdContrato, ...baseprediccion }).superRefine(coherente);
+export const PrediccionCuota = z.strictObject({ id_cuota: IdCuota, id_contrato: IdContrato, ...baseprediccion, datos_hasta: Fecha }).superRefine(coherente);
+const cabecera = {
+  modelo_id: z.string().min(1).max(60),
+  version: z.string().min(1).max(40),
+  fecha_corte: Fecha,
+  umbral_dias: z.int(),
+};
 export const RespuestaModelo = z
   .strictObject({
-    modelo_id: z.string().min(1).max(60),
-    version: z.string().min(1).max(40),
-    fecha_corte: Fecha,
-    umbral_dias: z.int(),
+    ...cabecera,
     ventana_dias: z.int(),
+    datos_hasta: Fecha.optional(),
     predicciones: z.array(PrediccionModelo).max(1000),
   })
   .openapi("RespuestaModelo");
+export const RespuestaModeloCuotas = z
+  .strictObject({ ...cabecera, predicciones: z.array(PrediccionCuota).max(1000) })
+  .openapi("RespuestaModeloCuotas");
 
 // ---------- Reglas ----------
+export const Limites = z
+  .strictObject({
+    atraso_poco_dias: z.int().min(1).max(365),
+    atraso_grande_dias: z.int().min(2).max(365),
+    cobertura_senal_minima: z.number().min(0).max(1),
+    dias_sin_movimiento: z.int().min(1).max(60),
+    uso_relativo_minimo: z.number().min(0).max(5),
+    puntualidad_buena: z.number().min(0).max(1),
+    pagos_minimos_historial: z.int().min(1).max(60),
+    variacion_dias_pago_maxima: z.number().min(0).max(60),
+    recordatorios_antes_de_cambio_fecha: z.int().min(0).max(10),
+    dias_entre_mensajes: z.int().min(0).max(90).describe("0 desactiva la espera entre mensajes"),
+  })
+  .refine((l) => l.atraso_poco_dias < l.atraso_grande_dias, { path: ["atraso_poco_dias"], message: "atraso_poco_dias debe ser menor que atraso_grande_dias" });
 export const Reglas = z
   .strictObject({
     umbral_dias: z.int().min(1).max(60),
@@ -53,6 +114,7 @@ export const Reglas = z
     base_alerta: z.enum(["todos", "elegibles"]).describe("elegibles excluye a los contratos que ya alcanzaron el umbral"),
     productos_excluidos: z.array(Producto),
     max_caracteres_mensaje: z.int().min(40).max(1000),
+    limites: Limites,
     acciones_por_motivo: z.record(Motivo, z.array(Accion).min(1)),
     textos_prohibidos: z.array(z.string().trim().min(2).max(60)).max(100),
   })
@@ -71,6 +133,8 @@ export const Analisis = PropuestaAgente.extend({
   corrida_id: z.string(),
   reglas_version: z.int(),
   requiere_revision: z.literal(true),
+  requiere_autorizacion: z.boolean().describe("true si la empresa debe autorizar la opción antes de ofrecerla"),
+  complementaria: z.literal("revision_tecnica").nullable().describe("Gestión adicional cuando el motivo es sin_senal y la acción es otra"),
   origen: z.enum(["mock", "api", "plantilla"]),
   aviso: z.string().nullable(),
   creado_en: z.string(),
@@ -84,9 +148,16 @@ export const Contrato = z.strictObject({
   fecha_estado: Fecha,
   dias_atraso: z.int().min(0),
 });
+export const Cuota = z.strictObject({
+  id_cuota: IdCuota,
+  id_contrato: IdContrato,
+  fecha_vencimiento: Fecha,
+  estado: z.enum(ESTADOS_CUOTA),
+});
 export const Corrida = z
   .object({
     id: z.string(),
+    nivel: Nivel,
     fecha_corte: z.string(),
     reglas_version: z.int(),
     origen: z.enum(["mock", "api", "archivo"]),
@@ -100,6 +171,7 @@ export const Corrida = z
     desactualizada: z.boolean().describe("true si las reglas cambiaron después de esta corrida"),
   })
   .openapi("Corrida");
+const MotivoOrigen = z.enum(["reglas", "modelo"]);
 export const ContratoConRiesgo = Contrato.extend({
   posicion: z.int(),
   en_alerta: z.boolean(),
@@ -107,11 +179,37 @@ export const ContratoConRiesgo = Contrato.extend({
   confianza: Confianza,
   dias_con_senal: z.int().nullable(),
   motivo: Motivo,
+  motivo_origen: MotivoOrigen,
   ultima_decision: z.enum(["aprobar", "editar", "descartar"]).nullable(),
 }).openapi("ContratoConRiesgo");
+export const CuotaConRiesgo = Cuota.extend({
+  posicion: z.int(),
+  en_alerta: z.boolean(),
+  probabilidad: z.number(),
+  confianza: Confianza,
+  dias_con_senal: z.int().nullable(),
+  motivo: Motivo,
+  motivo_origen: MotivoOrigen,
+  datos_hasta: Fecha,
+}).openapi("CuotaConRiesgo");
+export const PrediccionCuotaFicha = z
+  .object({
+    posicion: z.int(),
+    en_alerta: z.boolean(),
+    probabilidad: z.number(),
+    confianza: Confianza,
+    dias_con_senal: z.int().nullable(),
+    motivo: Motivo,
+    motivo_origen: MotivoOrigen,
+    datos_hasta: Fecha,
+    indicadores: Indicadores.nullable(),
+    evidencias: z.array(Evidencia),
+  })
+  .openapi("PrediccionCuota");
+export const CuotaFicha = Cuota.omit({ id_contrato: true }).extend({ prediccion: PrediccionCuotaFicha.nullable() }).openapi("CuotaFicha");
 export const EntradaDecision = z
   .discriminatedUnion("tipo", [
-    z.strictObject({ analisis_id: z.string(), tipo: z.literal("aprobar") }),
+    z.strictObject({ analisis_id: z.string(), tipo: z.literal("aprobar"), comentario: z.string().max(500).optional() }),
     z.strictObject({
       analisis_id: z.string(),
       tipo: z.literal("editar"),
@@ -131,6 +229,7 @@ export const Decision = z
     accion: z.string().nullable(),
     mensaje: z.string().nullable(),
     comentario: z.string().nullable(),
+    requiere_autorizacion: z.boolean(),
     usuario: z.string(),
     creada_en: z.string(),
   })
@@ -143,10 +242,19 @@ export const ErrorSalida = z
   .openapi("Error");
 
 export type Reglas = z.infer<typeof Reglas>;
+export type Limites = z.infer<typeof Limites>;
+export type Indicadores = z.infer<typeof Indicadores>;
+export type Motivo = z.infer<typeof Motivo>;
+export type Accion = z.infer<typeof Accion>;
+export type Nivel = z.infer<typeof Nivel>;
 export type RespuestaModelo = z.infer<typeof RespuestaModelo>;
+export type RespuestaModeloCuotas = z.infer<typeof RespuestaModeloCuotas>;
 export type PeticionModelo = z.infer<typeof PeticionModelo>;
+export type PeticionCuotas = z.infer<typeof PeticionCuotas>;
 export type PrediccionModelo = z.infer<typeof PrediccionModelo>;
+export type PrediccionCuota = z.infer<typeof PrediccionCuota>;
 export type PropuestaAgente = z.infer<typeof PropuestaAgente>;
 export type Contrato = z.infer<typeof Contrato>;
+export type Cuota = z.infer<typeof Cuota>;
 export type Corrida = z.infer<typeof Corrida>;
 export type Analisis = z.infer<typeof Analisis>;
