@@ -89,14 +89,21 @@ app.openapi(
 app.openapi(
   createRoute({
     method: "post", path: "/api/v1/corridas", tags: ["Corridas"], summary: "Pide predicciones al modelo y las publica",
-    description: "Con «archivo» publica el respaldo entregado por el equipo del modelo, con el mismo control de validez.",
-    request: cuerpo(z.strictObject({ fecha_corte: E.Fecha, archivo: E.RespuestaModelo.optional() })),
+    description:
+      "El nivel (contrato por defecto, o cuota) define a qué se le pide predicción. Con «archivo» publica el respaldo entregado por el equipo del modelo, " +
+      "con el mismo control de validez; debe tener el esquema del nivel indicado. La última publicada se lleva por nivel.",
+    request: cuerpo(
+      z.union([
+        z.strictObject({ fecha_corte: E.Fecha, nivel: z.literal("contrato").default("contrato"), archivo: E.RespuestaModelo.optional() }),
+        z.strictObject({ fecha_corte: E.Fecha, nivel: z.literal("cuota"), archivo: E.RespuestaModeloCuotas.optional() }),
+      ]),
+    ),
     responses: { 201: json(E.Corrida, "Corrida publicada"), ...errores },
   }),
   async (c) => {
     await limitar(c.env.LIMITE_COSTOSO, "corridas");
-    const { fecha_corte, archivo } = c.req.valid("json");
-    return c.json(await datos.crearCorrida(c.env, fecha_corte, archivo), 201);
+    const { fecha_corte, nivel, archivo } = c.req.valid("json");
+    return c.json(await datos.crearCorrida(c.env, fecha_corte, nivel, archivo), 201);
   },
 );
 app.openapi(
@@ -108,7 +115,7 @@ app.openapi(
 );
 
 // ---------- Contratos ----------
-const aSalida = ({ evidencias: _, en_alerta, ...f }: datos.FilaRiesgo) => ({ ...f, en_alerta: en_alerta === 1 });
+const aSalida = ({ evidencias: _, indicadores: __, en_alerta, ...f }: datos.FilaRiesgo) => ({ ...f, en_alerta: en_alerta === 1 });
 app.openapi(
   createRoute({
     method: "get", path: "/api/v1/contratos", tags: ["Contratos"], summary: "Lista priorizada de la última corrida publicada",
@@ -139,12 +146,14 @@ app.openapi(
 );
 app.openapi(
   createRoute({
-    method: "get", path: "/api/v1/contratos/{id}", tags: ["Contratos"], summary: "Ficha con evidencias, análisis y decisiones",
+    method: "get", path: "/api/v1/contratos/{id}", tags: ["Contratos"], summary: "Ficha con evidencias, indicadores, cuotas, análisis y decisiones",
     request: { params, query: corridaQuery },
     responses: {
       200: json(z.object({
         corrida: E.Corrida,
-        contrato: E.ContratoConRiesgo.extend({ evidencias: z.array(E.Evidencia) }).openapi("FichaContrato"),
+        corrida_cuotas: E.Corrida.nullable().describe("Última corrida de cuotas publicada, si existe"),
+        contrato: E.ContratoConRiesgo.extend({ evidencias: z.array(E.Evidencia), indicadores: E.Indicadores.nullable() }).openapi("FichaContrato"),
+        cuotas: z.array(E.CuotaFicha),
         analisis: E.Analisis.nullable(), decisiones: z.array(E.Decision),
       }), "Ficha"),
       ...errores,
@@ -153,12 +162,18 @@ app.openapi(
   async (c) => {
     const { id } = c.req.valid("param");
     const corrida = await datos.corridaPublicada(c.env.DB, c.req.valid("query").corrida);
-    const [f, analisis, decisiones] = await Promise.all([
+    const [f, analisis, decisiones, { corrida_cuotas, cuotas }] = await Promise.all([
       datos.ficha(c.env.DB, corrida.id, id),
       datos.ultimoAnalisis(c.env.DB, corrida.id, id, corrida.reglas_version),
       historial(c.env.DB, id),
+      datos.cuotasDeContrato(c.env.DB, id),
     ]);
-    return c.json({ corrida, contrato: { ...aSalida(f), evidencias: JSON.parse(f.evidencias) as z.infer<typeof E.Evidencia>[] }, analisis, decisiones }, 200);
+    const contrato = {
+      ...aSalida(f),
+      evidencias: JSON.parse(f.evidencias) as z.infer<typeof E.Evidencia>[],
+      indicadores: f.indicadores ? (JSON.parse(f.indicadores) as E.Indicadores) : null,
+    };
+    return c.json({ corrida, corrida_cuotas, contrato, cuotas, analisis, decisiones }, 200);
   },
 );
 app.openapi(
@@ -175,6 +190,38 @@ app.openapi(
     const dias = Array.from({ length: 14 }, (_, i) => (i >= conSenal ? "desconocido" : i % 7 === 6 ? "no_trabajo" : "trabajo") as "desconocido" | "no_trabajo" | "trabajo");
     return c.json({ origen: "mock" as const, dias_observados: 14, dias }, 200);
   },
+);
+
+// ---------- Cuotas ----------
+app.openapi(
+  createRoute({
+    method: "get", path: "/api/v1/cuotas", tags: ["Cuotas"], summary: "Lista priorizada de la última corrida de cuotas publicada",
+    request: {
+      query: corridaQuery.extend({
+        solo_alertas: z.enum(["true", "false"]).default("false"),
+        motivo: E.Motivo.optional(),
+        id_contrato: E.IdContrato.optional(),
+        desde: z.coerce.number().int().min(0).default(0).describe("Última posición recibida"),
+        limite: z.coerce.number().int().min(1).max(100).default(50),
+      }),
+    },
+    responses: { 200: json(z.object({ corrida: E.Corrida, cuotas: z.array(E.CuotaConRiesgo), siguiente: z.int().nullable() }), "Lista"), ...errores },
+  }),
+  async (c) => {
+    const q = c.req.valid("query");
+    const corrida = await datos.corridaPublicada(c.env.DB, q.corrida, "cuota");
+    const { filas, siguiente } = await datos.listarCuotas(c.env.DB, corrida.id, { ...q, solo_alertas: q.solo_alertas === "true" });
+    return c.json({ corrida, cuotas: filas.map((f) => ({ ...f, en_alerta: f.en_alerta === 1 })), siguiente }, 200);
+  },
+);
+app.openapi(
+  createRoute({
+    method: "post", path: "/api/v1/cuotas/importar", tags: ["Cuotas"], summary: "Carga o actualiza cuotas",
+    description: "Si algún contrato no existe responde 422 con la cuenta y no importa nada.",
+    request: cuerpo(z.strictObject({ cuotas: z.array(E.Cuota).min(1).max(1000) })),
+    responses: { 200: json(z.object({ importadas: z.int() }), "Cuotas cargadas"), ...errores },
+  }),
+  async (c) => c.json({ importadas: await datos.importarCuotas(c.env, c.req.valid("json").cuotas) }, 200),
 );
 
 // ---------- Agente y decisiones ----------
@@ -217,23 +264,25 @@ app.openapi(
 app.openapi(
   createRoute({
     method: "get", path: "/api/v1/export.csv", tags: ["Corridas"], summary: "Predicciones en CSV",
-    description: "Rechaza corridas simuladas salvo con permitir_mock=true, para no entregarlas por error.",
-    request: { query: corridaQuery.extend({ permitir_mock: z.enum(["true", "false"]).default("false") }) },
+    description: "Rechaza corridas simuladas salvo con permitir_mock=true, para no entregarlas por error. Con nivel=cuota usa la última corrida de cuotas.",
+    request: { query: corridaQuery.extend({ nivel: E.Nivel.default("contrato"), permitir_mock: z.enum(["true", "false"]).default("false") }) },
     responses: { 200: { description: "CSV", content: { "text/csv": { schema: z.string() } } }, ...errores },
   }),
   async (c) => {
     const q = c.req.valid("query");
-    const corrida = await datos.corridaPublicada(c.env.DB, q.corrida);
+    const corrida = await datos.corridaPublicada(c.env.DB, q.corrida, q.nivel);
     if (corrida.origen === "mock" && q.permitir_mock !== "true") throw new ErrorApp(409, "predicciones_simuladas", "Esta corrida es del modelo falso; no sirve para la entrega");
-    const { results } = await c.env.DB.prepare("SELECT id_contrato, probabilidad FROM predicciones WHERE corrida_id = ?1 ORDER BY id_contrato").bind(corrida.id).all<{ id_contrato: string; probabilidad: number }>();
-    const filas = results.map((f) => `${f.id_contrato},${corrida.fecha_corte},${f.probabilidad.toFixed(6)}`);
-    return c.text(["id_contrato,fecha_corte,probabilidad", ...filas].join("\n") + "\n", 200, {
+    // Las cuotas refinanciadas conservan su predicción y salen en el archivo.
+    const [columna, tabla] = q.nivel === "cuota" ? ["id_cuota", "predicciones_cuota"] : ["id_contrato", "predicciones"];
+    const { results } = await c.env.DB.prepare(`SELECT ${columna} AS id, probabilidad FROM ${tabla} WHERE corrida_id = ?1 ORDER BY ${columna}`).bind(corrida.id).all<{ id: string; probabilidad: number }>();
+    const filas = results.map((f) => `${f.id},${corrida.fecha_corte},${f.probabilidad.toFixed(6)}`);
+    return c.text([`${columna},fecha_corte,probabilidad`, ...filas].join("\n") + "\n", 200, {
       "content-type": "text/csv; charset=utf-8",
-      "content-disposition": `attachment; filename="predicciones_${corrida.fecha_corte}_${corrida.origen}.csv"`,
+      "content-disposition": `attachment; filename="predicciones_${q.nivel}_${corrida.fecha_corte}_${corrida.origen}.csv"`,
     });
   },
 );
 
-app.doc31("/api/openapi.json", { openapi: "3.1.0", info: { title: "Cobranza preventiva: API", version: "0.1.0" } });
+app.doc31("/api/openapi.json", { openapi: "3.1.0", info: { title: "Cobranza preventiva: API", version: "0.2.0" } });
 
 export default app satisfies ExportedHandler<Entorno>;
