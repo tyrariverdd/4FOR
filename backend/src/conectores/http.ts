@@ -6,6 +6,19 @@ interface Opciones {
   servicio: string;
   tiempoMs: number;
   reintentos?: number;
+  /** Códigos que el servicio puede enviar en el campo `error` del cuerpo; solo uno de estos se expone. */
+  codigos?: readonly string[];
+}
+
+/** Devuelve el código del cuerpo solo si es exactamente uno de la lista cerrada; nunca texto libre. */
+function codigoConocido(texto: string, codigos: readonly string[] | undefined): string | null {
+  if (!codigos) return null;
+  try {
+    const e = (JSON.parse(texto) as { error?: unknown } | null)?.error;
+    return typeof e === "string" && codigos.includes(e) ? e : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -40,6 +53,8 @@ export async function pedirJson(url: string, init: RequestInit, o: Opciones): Pr
     }
     const detalle: Record<string, unknown> = { estado_http: r.status };
     if (/location is not supported/i.test(texto)) detalle.pista = "ubicacion_no_soportada";
+    const codigo = codigoConocido(texto, o.codigos);
+    if (codigo) detalle.codigo_servicio = codigo;
     if (r.status === 429) {
       // Insistir de inmediato gasta cuota compartida.
       const espera = r.headers.get("retry-after");

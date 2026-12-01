@@ -1,6 +1,6 @@
 import type { z } from "@hono/zod-openapi";
-import { ErrorApp, opcion, secreto, type Entorno } from "../entorno";
-import { RespuestaModelo, RespuestaModeloCuotas, type Contrato, type Cuota, type PeticionCuotas, type PeticionModelo, type PrediccionCuota, type PrediccionModelo } from "../esquemas";
+import { ErrorApp, exigirIdsPermitidos, opcion, secreto, type Entorno } from "../entorno";
+import { CatalogoContratos, CatalogoCuotas, EstadoModelo, RespuestaModelo, RespuestaModeloCuotas, type Contrato, type Cuota, type PeticionCuotas, type PeticionModelo, type PrediccionCuota, type PrediccionModelo } from "../esquemas";
 import { atrasoParaCuota } from "../servicios/motivos";
 import { pedirJson, urlSegura } from "./http";
 
@@ -65,22 +65,57 @@ export function validarRespuestaCuotas(crudo: unknown, p: ParametrosCuotas, cuot
   return d;
 }
 
-/** Envía los elementos en lotes en paralelo y valida cada respuesta contra su lote. */
-async function porLotes<T, R>(env: Entorno, ruta: string, items: T[], cuerpo: (lote: T[]) => object, validar: (crudo: unknown, lote: T[]) => R): Promise<R[]> {
+/** Únicos valores de `error` que el servicio puede enviar; cualquier otro texto se ignora. */
+export const CODIGOS_SERVICIO = [
+  "no_autorizado", "no_encontrado", "metodo_no_permitido", "cuerpo_muy_grande", "json_invalido", "fuga_temporal", "entrada_invalida", "no_configurado",
+  "parametros_no_soportados", "solicitud_invalida", "ids_desconocidos", "cuotas_no_coinciden", "error_interno",
+] as const;
+
+/** Llama al servicio con la clave en el header (y sin seguir redirecciones). Un 409 por fuga temporal se traduce a fuga_temporal_modelo. */
+async function llamar(env: Entorno, ruta: string, init: RequestInit, tiempoMs: number, reintentos?: number): Promise<unknown> {
   const url = `${urlSegura("MODELO_API_URL", env.MODELO_API_URL)}${ruta}`;
   const clave = secreto("MODELO_API_KEY", env.MODELO_API_KEY);
+  try {
+    return await pedirJson(url, { ...init, headers: { ...(init.body ? { "content-type": "application/json" } : {}), "x-api-key": clave } }, { servicio: "modelo", tiempoMs, reintentos, codigos: CODIGOS_SERVICIO });
+  } catch (e) {
+    const d = e instanceof ErrorApp ? (e.detalle as { estado_http?: number; codigo_servicio?: string } | undefined) : undefined;
+    if (d?.estado_http === 409 && d.codigo_servicio === "fuga_temporal") {
+      throw new ErrorApp(502, "fuga_temporal_modelo", "El servicio del modelo rechazó el nivel por posible uso de datos posteriores a lo permitido");
+    }
+    throw e;
+  }
+}
+
+/** Envía los elementos en lotes en paralelo y valida cada respuesta contra su lote. */
+async function porLotes<T, R>(env: Entorno, ruta: string, items: T[], cuerpo: (lote: T[]) => object, validar: (crudo: unknown, lote: T[]) => R): Promise<R[]> {
   const lotes: T[][] = [];
   for (let i = 0; i < items.length; i += TAMANO_LOTE) lotes.push(items.slice(i, i + TAMANO_LOTE));
   return Promise.all(
-    lotes.map(async (lote) => {
-      const crudo = await pedirJson(
-        url,
-        { method: "POST", headers: { "content-type": "application/json", "x-api-key": clave }, body: JSON.stringify(cuerpo(lote)) },
-        { servicio: "modelo", tiempoMs: 30_000 },
-      );
-      return validar(crudo, lote);
-    }),
+    lotes.map(async (lote) => validar(await llamar(env, ruta, { method: "POST", body: JSON.stringify(cuerpo(lote)) }, 30_000), lote)),
   );
+}
+
+/** Estado del servicio (5 s, sin reintento). Con la clave aunque la ruta sea de salud. */
+export async function estadoModelo(env: Entorno): Promise<EstadoModelo> {
+  return leer(EstadoModelo, await llamar(env, "/health", { method: "GET" }, 5_000, 0));
+}
+
+const invalido = (problema: string) => new ErrorApp(502, "modelo_respuesta_invalida", "El catálogo del modelo no cumple el contrato", [{ campo: "catalogo", problema }]);
+
+/** Contratos y, si se pide, cuotas que publica el servicio. Valida todo antes de devolver algo. */
+export async function catalogoModelo(env: Entorno, conCuotas = true): Promise<{ contratos: Contrato[]; cuotas: Cuota[] | null }> {
+  const [c, q] = await Promise.all([llamar(env, "/v1/contratos", { method: "GET" }, 30_000), conCuotas ? llamar(env, "/v1/cuotas", { method: "GET" }, 30_000) : null]);
+  const contratos = leer(CatalogoContratos, c).contratos;
+  const cuotas = q === null ? null : leer(CatalogoCuotas, q).cuotas;
+  const ids = new Set(contratos.map((x) => x.id_contrato));
+  if (ids.size !== contratos.length) throw invalido("contratos_duplicados");
+  if (cuotas) {
+    if (new Set(cuotas.map((x) => x.id_cuota)).size !== cuotas.length) throw invalido("cuotas_duplicadas");
+    if (new Set(cuotas.map((x) => `${x.id_contrato}|${x.n_cuota}`)).size !== cuotas.length) throw invalido("numero_de_cuota_repetido");
+    if (cuotas.some((x) => !ids.has(x.id_contrato))) throw invalido("cuotas_de_contratos_ausentes");
+  }
+  exigirIdsPermitidos(env, [...ids, ...(cuotas ?? []).map((x) => x.id_cuota)]);
+  return { contratos, cuotas };
 }
 
 function exigirMismaVersion(partes: { modelo_id: string; version: string; datos_hasta?: string }[]): void {

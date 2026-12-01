@@ -7,6 +7,7 @@ import { ErrorApp, modoDatos, opcion, type Entorno } from "./entorno";
 import * as E from "./esquemas";
 import * as datos from "./servicios/datos";
 import { historial, registrar } from "./servicios/decisiones";
+import { actualizarDesdeModelo, estadoIntegracion } from "./servicios/integracion";
 import { cerrar, exigirSesion, iniciar, limitar, type App } from "./servicios/sesion";
 
 export const app = new OpenAPIHono<App>({
@@ -83,6 +84,29 @@ app.openapi(
 app.openapi(
   createRoute({ method: "delete", path: "/api/v1/sesion", tags: ["Sesión"], responses: { 204: { description: "Sesión cerrada" }, ...errores } }),
   (c) => { cerrar(c); return c.body(null, 204); },
+);
+
+// ---------- Integración con el servicio del modelo ----------
+app.openapi(
+  createRoute({
+    method: "get", path: "/api/v1/integracion", tags: ["Integración"], summary: "Estado de la conexión con el servicio del modelo",
+    description: "Nunca responde 5xx por una falla del servicio: devuelve conectado=false y el código del error.",
+    responses: { 200: json(E.Integracion, "Estado"), ...errores },
+  }),
+  async (c) => c.json(await estadoIntegracion(c.env), 200),
+);
+app.openapi(
+  createRoute({
+    method: "post", path: "/api/v1/integracion/actualizar", tags: ["Integración"], summary: "Trae contratos y cuotas del servicio y publica las corridas",
+    description:
+      "Solo con MODELO_MODO=api. Sincroniza contratos y cuotas en una transacción (activa lo recibido y desactiva lo demás) y publica las corridas de los niveles " +
+      "disponibles, primero el corte más antiguo. Un nivel que falla no impide el otro. Si ninguna se publica responde 502 con el detalle por nivel.",
+    responses: { 200: json(E.Actualizacion, "Sincronizado y publicado"), ...errores },
+  }),
+  async (c) => {
+    await limitar(c.env.LIMITE_COSTOSO, "integracion");
+    return c.json(await actualizarDesdeModelo(c.env), 200);
+  },
 );
 
 // ---------- Corridas ----------
@@ -295,6 +319,6 @@ app.openapi(
   },
 );
 
-app.doc31("/api/openapi.json", { openapi: "3.1.0", info: { title: "Cobranza preventiva: API", version: "0.3.0" } });
+app.doc31("/api/openapi.json", { openapi: "3.1.0", info: { title: "Cobranza preventiva: API", version: "0.4.0" } });
 
 export default app satisfies ExportedHandler<Entorno>;

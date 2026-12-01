@@ -155,6 +155,18 @@ export const Cuota = z.strictObject({
   fecha_vencimiento: Fecha,
   estado: z.enum(ESTADOS_CUOTA),
 });
+
+// ---------- Servicio del modelo: estado y catálogo ----------
+export const MOTIVOS_NIVEL_NO_DISPONIBLE = ["fuga_temporal", "entrada_invalida", "no_configurado"] as const;
+const NivelServicio = z.union([
+  z.strictObject({ disponible: z.literal(true), fecha_corte: Fecha, total: z.int().min(0) }),
+  z.strictObject({ disponible: z.literal(false), motivo: z.enum(MOTIVOS_NIVEL_NO_DISPONIBLE) }),
+]);
+export const NivelesModelo = z.strictObject({ contrato: NivelServicio, cuota: NivelServicio }).openapi("NivelesModelo");
+export const EstadoModelo = z.strictObject({ estado: z.literal("ok"), modelo_id: z.string().min(1).max(60), version: z.string().min(1).max(40), niveles: NivelesModelo });
+export const CatalogoContratos = z.strictObject({ contratos: z.array(Contrato).max(1000) });
+export const CatalogoCuotas = z.strictObject({ cuotas: z.array(Cuota).max(1000) });
+
 export const Corrida = z
   .object({
     id: z.string(),
@@ -172,6 +184,27 @@ export const Corrida = z
     desactualizada: z.boolean().describe("true si las reglas cambiaron después de esta corrida"),
   })
   .openapi("Corrida");
+// ---------- Integración con el servicio del modelo ----------
+export const Integracion = z
+  .object({
+    modo: z.enum(["mock", "api"]),
+    conectado: z.boolean(),
+    modelo: z.object({ modelo_id: z.string(), version: z.string(), niveles: NivelesModelo }).nullable(),
+    error: z.string().nullable().describe("Código de la falla; null si está conectado"),
+  })
+  .openapi("Integracion");
+const Sincronizados = z.object({
+  contratos: z.int(),
+  cuotas: z.int(),
+  desactivados: z.object({ contratos: z.int(), cuotas: z.int() }),
+});
+export const ResultadoCorrida = z.object({
+  nivel: Nivel,
+  estado: z.enum(["publicada", "fallida", "no_disponible"]),
+  corrida: Corrida.nullable(),
+  error: z.string().nullable(),
+});
+export const Actualizacion = z.object({ sincronizados: Sincronizados, corridas: z.array(ResultadoCorrida) }).openapi("Actualizacion");
 const MotivoOrigen = z.enum(["reglas", "modelo"]);
 export const ContratoConRiesgo = Contrato.extend({
   posicion: z.int(),
@@ -259,3 +292,7 @@ export type Contrato = z.infer<typeof Contrato>;
 export type Cuota = z.infer<typeof Cuota>;
 export type Corrida = z.infer<typeof Corrida>;
 export type Analisis = z.infer<typeof Analisis>;
+export type EstadoModelo = z.infer<typeof EstadoModelo>;
+export type Integracion = z.infer<typeof Integracion>;
+export type Actualizacion = z.infer<typeof Actualizacion>;
+export type ResultadoCorrida = z.infer<typeof ResultadoCorrida>;

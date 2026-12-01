@@ -45,7 +45,7 @@ export async function importarContratos(env: Entorno, contratos: Contrato[]): Pr
      SELECT value ->> 'id_contrato', value ->> 'producto', value ->> 'modelo_rastreador', value ->> 'fecha_estado', value ->> 'dias_atraso'
      FROM json_each(?1) WHERE true
      ON CONFLICT (id_contrato) DO UPDATE SET producto = excluded.producto, modelo_rastreador = excluded.modelo_rastreador,
-       fecha_estado = excluded.fecha_estado, dias_atraso = excluded.dias_atraso`,
+       fecha_estado = excluded.fecha_estado, dias_atraso = excluded.dias_atraso, activo = 1`,
   )
     .bind(JSON.stringify(contratos))
     .run();
@@ -73,7 +73,7 @@ export async function importarCuotas(env: Entorno, cuotas: Cuota[]): Promise<num
     `INSERT INTO cuotas (id_cuota, id_contrato, n_cuota, fecha_vencimiento, estado)
      SELECT value ->> 'id_cuota', value ->> 'id_contrato', value ->> 'n_cuota', value ->> 'fecha_vencimiento', value ->> 'estado'
      FROM json_each(?1) WHERE true
-     ON CONFLICT (id_cuota) DO UPDATE SET id_contrato = excluded.id_contrato, n_cuota = excluded.n_cuota, fecha_vencimiento = excluded.fecha_vencimiento, estado = excluded.estado`,
+     ON CONFLICT (id_cuota) DO UPDATE SET id_contrato = excluded.id_contrato, n_cuota = excluded.n_cuota, fecha_vencimiento = excluded.fecha_vencimiento, estado = excluded.estado, activo = 1`,
   )
     .bind(json)
     .run();
@@ -81,13 +81,16 @@ export async function importarCuotas(env: Entorno, cuotas: Cuota[]): Promise<num
 }
 
 // ---------- Corridas ----------
+/** Solo las columnas públicas: `activo` es interno. */
+const COLUMNAS_CONTRATO = "id_contrato, producto, modelo_rastreador, fecha_estado, dias_atraso";
+const COLUMNAS_CUOTA = "id_cuota, id_contrato, n_cuota, fecha_vencimiento, estado";
 type FilaCorrida = Omit<Corrida, "desactualizada">;
 const aCorrida = (f: FilaCorrida, versionVigente: number): Corrida => ({
   ...f,
   desactualizada: f.reglas_version !== versionVigente,
 });
 
-async function cerrarColgadas(db: D1Database): Promise<void> {
+export async function cerrarColgadas(db: D1Database): Promise<void> {
   const corte = new Date(Date.now() - MINUTOS_CORRIDA_COLGADA * 60_000).toISOString();
   await db.prepare("UPDATE corridas SET estado = 'fallida', error = 'tiempo_agotado' WHERE estado = 'procesando' AND creada_en < ?1").bind(corte).run();
 }
@@ -174,7 +177,7 @@ export async function crearCorrida(env: Entorno, fecha_corte: string, nivel: Niv
   const origen = archivo ? "archivo" : modoModelo(env);
   await cerrarColgadas(db);
   const { version, reglas } = await reglasVigentes(db);
-  const { results: contratos } = await db.prepare("SELECT * FROM contratos ORDER BY id_contrato").all<Contrato>();
+  const { results: contratos } = await db.prepare(`SELECT ${COLUMNAS_CONTRATO} FROM contratos WHERE activo = 1 ORDER BY id_contrato`).all<Contrato>();
   if (!contratos.length) throw new ErrorApp(409, "sin_contratos", "No hay contratos cargados");
   if (contratos.length > 1000) throw new ErrorApp(422, "demasiados_contratos", "El máximo es 1000 contratos por corrida");
   const ids = contratos.map((c) => c.id_contrato);
@@ -185,7 +188,7 @@ export async function crearCorrida(env: Entorno, fecha_corte: string, nivel: Niv
   }
   let cuotas: Cuota[] = [];
   if (nivel === "cuota") {
-    ({ results: cuotas } = await db.prepare("SELECT * FROM cuotas ORDER BY id_cuota").all<Cuota>());
+    ({ results: cuotas } = await db.prepare(`SELECT ${COLUMNAS_CUOTA} FROM cuotas WHERE activo = 1 AND id_contrato IN (SELECT id_contrato FROM contratos WHERE activo = 1) ORDER BY id_cuota`).all<Cuota>());
     if (!cuotas.length) throw new ErrorApp(409, "sin_cuotas", "No hay cuotas cargadas");
     if (cuotas.length > 1000) throw new ErrorApp(422, "demasiadas_cuotas", "El máximo es 1000 cuotas por corrida");
     exigirIdsPermitidos(env, cuotas.map((q) => q.id_cuota));
@@ -256,7 +259,7 @@ export interface FilaRiesgo extends Contrato {
   evidencias: string;
   ultima_decision: "aprobar" | "editar" | "descartar" | null;
 }
-const SELECT_RIESGO = `SELECT c.*, p.posicion, p.en_alerta, p.probabilidad, p.confianza, p.dias_con_senal, p.motivo, p.motivo_origen, p.indicadores, p.evidencias,
+const SELECT_RIESGO = `SELECT c.id_contrato, c.producto, c.modelo_rastreador, c.fecha_estado, c.dias_atraso, p.posicion, p.en_alerta, p.probabilidad, p.confianza, p.dias_con_senal, p.motivo, p.motivo_origen, p.indicadores, p.evidencias,
   (SELECT d.tipo FROM decisiones d JOIN analisis a ON a.id = d.analisis_id
    WHERE d.id_contrato = p.id_contrato AND a.corrida_id = p.corrida_id ORDER BY d.creada_en DESC, d.rowid DESC LIMIT 1) AS ultima_decision
   FROM predicciones p JOIN contratos c ON c.id_contrato = p.id_contrato`;
@@ -406,7 +409,7 @@ export async function contextoAccion(db: D1Database, f: FilaRiesgo, reglas: Regl
     !!cuotas &&
     !cuotas.desactualizada &&
     !!(await db
-      .prepare("SELECT 1 AS x FROM predicciones_cuota p JOIN cuotas q ON q.id_cuota = p.id_cuota WHERE p.corrida_id = ?1 AND p.id_contrato = ?2 AND p.en_alerta = 1 AND q.estado = 'pendiente' LIMIT 1")
+      .prepare("SELECT 1 AS x FROM predicciones_cuota p JOIN cuotas q ON q.id_cuota = p.id_cuota WHERE p.corrida_id = ?1 AND p.id_contrato = ?2 AND p.en_alerta = 1 AND q.estado = 'pendiente' AND q.activo = 1 LIMIT 1")
       .bind(cuotas.id, f.id_contrato)
       .first());
   return {
