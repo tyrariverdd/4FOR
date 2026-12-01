@@ -1,6 +1,7 @@
 import { applyD1Migrations, type D1Migration } from "cloudflare:test";
 import { env as envBase } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import ejemploCorridaCuota from "../docs/ejemplos/corrida-cuota.json";
 import ejemploCuotasPeticion from "../docs/ejemplos/modelo-cuotas-peticion.json";
 import ejemploCuotasRespuesta from "../docs/ejemplos/modelo-cuotas-respuesta.json";
 import ejemploPeticion from "../docs/ejemplos/modelo-peticion.json";
@@ -275,7 +276,7 @@ const INDICADORES = { dias_observados: 14, dias_sin_movimiento: 0, uso_relativo:
 
 describe("predicción por cuota", () => {
   const importarExtra = async (n: number, id_contrato = "DEMO-001", vence = "2026-06-20") => {
-    const nuevas = Array.from({ length: n }, (_, i) => ({ id_cuota: `DEMO-Q${i}`, id_contrato, fecha_vencimiento: vence, estado: "pendiente" }));
+    const nuevas = Array.from({ length: n }, (_, i) => ({ id_cuota: `DEMO-Q${i}`, id_contrato, n_cuota: 100 + i, fecha_vencimiento: vence, estado: "pendiente" }));
     return pedir("/v1/cuotas/importar", "POST", { cuotas: nuevas });
   };
   const responderCuotas = async (init: RequestInit, cambio: (r: RespuestaModeloCuotas) => unknown = (r) => r) => {
@@ -321,9 +322,13 @@ describe("predicción por cuota", () => {
     const csv = await pedir("/v1/export.csv?nivel=cuota&permitir_mock=true");
     expect(csv.headers.get("content-disposition")).toContain("predicciones_cuota_2026-06-15_mock.csv");
     const lineas = (await csv.text()).trim().split("\n");
-    expect(lineas[0]).toBe("id_cuota,fecha_corte,probabilidad");
+    expect(lineas[0]).toBe("id_contrato,n_cuota,fecha_vencimiento,probabilidad");
     expect(lineas).toHaveLength(76);
-    for (const id of refinanciadas) expect(lineas.some((x) => x.startsWith(`${id},2026-06-15,`))).toBe(true);
+    expect(lineas[1]).toMatch(/^DEMO-001,1,2026-06-\d\d,0\.\d{6}$/);
+    expect(lineas.slice(1).map((x) => x.split(",").slice(0, 2).join(","))).toEqual(
+      (await cuotas()).map((q) => `${q.id_contrato},${q.n_cuota}`).sort((a, b) => (a.split(",")[0]! === b.split(",")[0]! ? Number(a.split(",")[1]) - Number(b.split(",")[1]) : a < b ? -1 : 1)),
+    );
+    for (const q of (await cuotas()).filter((x) => x.estado === "refinanciada")) expect(lineas.some((x) => x.startsWith(`${q.id_contrato},${q.n_cuota},${q.fecha_vencimiento},`))).toBe(true);
   });
   it("también aplica la exclusión por producto y la base de elegibles", async () => {
     const { reglas } = (await leer(await pedir("/v1/reglas"))) as { reglas: Reglas };
@@ -477,26 +482,56 @@ describe("predicción por cuota", () => {
 
   describe("importar cuotas", () => {
     it("carga y actualiza cuotas", async () => {
-      const r = await pedir("/v1/cuotas/importar", "POST", { cuotas: [{ id_cuota: "DEMO-001-C1", id_contrato: "DEMO-001", fecha_vencimiento: "2026-06-27", estado: "pagada" }] });
+      const r = await pedir("/v1/cuotas/importar", "POST", { cuotas: [{ id_cuota: "DEMO-001-C1", id_contrato: "DEMO-001", n_cuota: 1, fecha_vencimiento: "2026-06-27", estado: "pagada" }] });
       expect(await leer(r)).toEqual({ importadas: 1 });
       expect(await cuotas()).toHaveLength(75);
       expect((await env.DB.prepare("SELECT estado FROM cuotas WHERE id_cuota = 'DEMO-001-C1'").first<{ estado: string }>())!.estado).toBe("pagada");
     });
     it("rechaza contratos inexistentes con la cuenta y no importa nada", async () => {
-      const buena = { id_cuota: "DEMO-NUEVA-1", id_contrato: "DEMO-001", fecha_vencimiento: "2026-06-27", estado: "pendiente" };
+      const buena = { id_cuota: "DEMO-NUEVA-1", id_contrato: "DEMO-001", n_cuota: 5, fecha_vencimiento: "2026-06-27", estado: "pendiente" };
       const r = await pedir("/v1/cuotas/importar", "POST", {
-        cuotas: [buena, { ...buena, id_cuota: "DEMO-NUEVA-2", id_contrato: "DEMO-900" }, { ...buena, id_cuota: "DEMO-NUEVA-3", id_contrato: "DEMO-900" }, { ...buena, id_cuota: "DEMO-NUEVA-4", id_contrato: "DEMO-901" }],
+        cuotas: [buena, { ...buena, id_cuota: "DEMO-NUEVA-2", id_contrato: "DEMO-900" }, { ...buena, id_cuota: "DEMO-NUEVA-3", id_contrato: "DEMO-900", n_cuota: 6 }, { ...buena, id_cuota: "DEMO-NUEVA-4", id_contrato: "DEMO-901" }],
       });
       expect(r.status).toBe(422);
       expect(await leer(r)).toMatchObject({ error: { codigo: "contratos_inexistentes", detalle: { contratos: 2 } } });
       expect(await cuotas()).toHaveLength(75);
     });
     it("en modo ficticio exige ids DEMO tanto de cuota como de contrato, y rechaza repetidas", async () => {
-      const q = { id_cuota: "DEMO-NUEVA-1", id_contrato: "DEMO-001", fecha_vencimiento: "2026-06-27", estado: "pendiente" };
+      const q = { id_cuota: "DEMO-NUEVA-1", id_contrato: "DEMO-001", n_cuota: 5, fecha_vencimiento: "2026-06-27", estado: "pendiente" };
       expect((await leer(await pedir("/v1/cuotas/importar", "POST", { cuotas: [{ ...q, id_cuota: "C-1" }] }))).error.codigo).toBe("datos_no_permitidos");
       expect((await leer(await pedir("/v1/cuotas/importar", "POST", { cuotas: [{ ...q, id_contrato: "C-1" }] }))).error.codigo).toBe("datos_no_permitidos");
       expect((await leer(await pedir("/v1/cuotas/importar", "POST", { cuotas: [q, q] }))).error.codigo).toBe("cuotas_duplicadas");
       expect((await pedir("/v1/cuotas/importar", "POST", { cuotas: [{ ...q, estado: "vencida" }] })).status).toBe(422);
+    });
+    it("exige n_cuota entero desde 1", async () => {
+      const q = { id_cuota: "DEMO-NUEVA-1", id_contrato: "DEMO-001", n_cuota: 5, fecha_vencimiento: "2026-06-27", estado: "pendiente" };
+      const { n_cuota: _, ...sin } = q;
+      for (const malo of [sin, { ...q, n_cuota: 0 }, { ...q, n_cuota: 1.5 }, { ...q, n_cuota: "5" }]) {
+        expect((await pedir("/v1/cuotas/importar", "POST", { cuotas: [malo] })).status).toBe(422);
+      }
+      expect(await cuotas()).toHaveLength(75);
+    });
+    it("rechaza (id_contrato, n_cuota) repetidos, también contra una cuota guardada, sin importar nada", async () => {
+      const q = { id_cuota: "DEMO-NUEVA-1", id_contrato: "DEMO-001", n_cuota: 5, fecha_vencimiento: "2026-06-27", estado: "pendiente" };
+      const repetida = await pedir("/v1/cuotas/importar", "POST", { cuotas: [q, { ...q, id_cuota: "DEMO-NUEVA-2" }] });
+      expect(repetida.status).toBe(422);
+      expect((await leer(repetida)).error.codigo).toBe("cuotas_duplicadas");
+      // DEMO-001 ya tiene la cuota número 1 con otro id.
+      const choque = await pedir("/v1/cuotas/importar", "POST", { cuotas: [q, { ...q, id_cuota: "DEMO-NUEVA-3", n_cuota: 1 }] });
+      expect(choque.status).toBe(422);
+      expect(await leer(choque)).toMatchObject({ error: { codigo: "n_cuota_en_conflicto", detalle: { cuotas: 1 } } });
+      expect(await cuotas()).toHaveLength(75);
+      // El mismo número en otro contrato, o la misma cuota con su propio número, sí se acepta.
+      expect((await pedir("/v1/cuotas/importar", "POST", { cuotas: [q, { ...q, id_cuota: "DEMO-NUEVA-4", id_contrato: "DEMO-002" }, { ...q, id_cuota: "DEMO-001-C1", n_cuota: 1 }] })).status).toBe(200);
+      expect(await cuotas()).toHaveLength(77);
+    });
+    it("lista y ficha muestran n_cuota", async () => {
+      await correr();
+      await correrCuotas();
+      const l = await leer(await pedir("/v1/cuotas?id_contrato=DEMO-002"));
+      expect(l.cuotas.map((c: Cuota) => c.n_cuota).sort()).toEqual([1, 2]);
+      const f = await leer(await pedir("/v1/contratos/DEMO-002"));
+      expect(f.cuotas.map((c: Cuota) => c.n_cuota).sort()).toEqual([1, 2]);
     });
     it("no corre sobre datos que no sean DEMO aunque estén en la base", async () => {
       await env.DB.exec("INSERT INTO cuotas (id_cuota, id_contrato, fecha_vencimiento, estado) VALUES ('REAL-1', 'DEMO-001', '2026-06-20', 'pendiente')");
@@ -506,35 +541,73 @@ describe("predicción por cuota", () => {
   });
 });
 
-describe("migración 0003", () => {
+describe("migraciones 0003 y 0004", () => {
   it("conserva el umbral, el porcentaje y los demás valores de las reglas vigentes", async () => {
     await limpiarBase();
-    await applyD1Migrations(env.DB, migraciones().filter((m) => !m.name.includes("0003")));
+    await applyD1Migrations(env.DB, migraciones().filter((m) => !m.name.includes("0003") && !m.name.includes("0004")));
     const v1 = JSON.parse((await env.DB.prepare("SELECT contenido FROM reglas WHERE version = 1").first<{ contenido: string }>())!.contenido);
     expect(v1.limites).toBeUndefined();
     const modificadas = { ...v1, umbral_dias: 5, ventana_dias: 10, porcentaje_alerta: 12.5, base_alerta: "elegibles", productos_excluidos: ["B"], max_caracteres_mensaje: 200, textos_prohibidos: ["algo"] };
     await env.DB.prepare("INSERT INTO reglas (version, contenido, nota, usuario, creada_en) VALUES (2, ?1, 'ajuste', 'otra-persona', '2026-06-16T00:00:00.000Z')").bind(JSON.stringify(modificadas)).run();
     await applyD1Migrations(env.DB, migraciones());
     const { version, reglas } = await leer(await pedir("/v1/reglas"));
-    expect(version).toBe(3);
+    expect(version).toBe(4);
     expect(reglas).toMatchObject({
       umbral_dias: 5, ventana_dias: 10, porcentaje_alerta: 12.5, base_alerta: "elegibles", productos_excluidos: ["B"], max_caracteres_mensaje: 200, textos_prohibidos: ["algo"],
-      limites: { atraso_poco_dias: 3, atraso_grande_dias: 7, dias_entre_mensajes: 7, recordatorios_antes_de_cambio_fecha: 1 },
+      limites: { atraso_poco_dias: 3, atraso_grande_dias: 7, dias_entre_mensajes: 7, recordatorios_antes_de_cambio_fecha: 1, puntualidad_buena: 0.75, uso_relativo_minimo: 0.7, cobertura_senal_minima: 0.6 },
       acciones_por_motivo: { atraso_grande: ["asignar_gestor"], unidad_detenida: ["evaluar_pausa", "consultar_averia"], sin_alerta: ["no_contactar"] },
     });
     expect(Object.keys(reglas.acciones_por_motivo)).toHaveLength(9);
-    expect((await env.DB.prepare("SELECT usuario FROM reglas WHERE version = 3").first<{ usuario: string }>())!.usuario).toBe("sistema");
+    expect((await env.DB.prepare("SELECT usuario FROM reglas WHERE version >= 3 ORDER BY version").all<{ usuario: string }>()).results.map((r) => r.usuario)).toEqual(["sistema", "sistema"]);
     expect((await env.DB.prepare("SELECT count(*) AS n FROM cuotas").first<{ n: number }>())!.n).toBe(75);
-    expect(await leer(await correr())).toMatchObject({ reglas_version: 3, nivel: "contrato", desactualizada: false });
+    expect(await leer(await correr())).toMatchObject({ reglas_version: 4, nivel: "contrato", desactualizada: false });
   });
   it("las reglas iniciales cumplen el esquema y las cuotas ficticias son las esperadas", async () => {
     const { version, reglas } = await leer(await pedir("/v1/reglas"));
-    expect(version).toBe(2);
+    expect(version).toBe(3);
+    expect(reglas.limites).toMatchObject({ uso_relativo_minimo: 0.7, cobertura_senal_minima: 0.6, puntualidad_buena: 0.75 });
     expect(reglas.limites.atraso_poco_dias).toBeLessThan(reglas.limites.atraso_grande_dias);
     const q = await cuotas();
     expect(q.filter((x) => x.id_cuota.endsWith("-C2"))).toHaveLength(25);
     expect(q.every((x) => x.fecha_vencimiento >= "2026-06-16" && x.fecha_vencimiento <= "2026-06-28")).toBe(true);
     expect(q.some((x) => x.estado === "refinanciada")).toBe(true);
+  });
+  it("0004 actualiza una base ya poblada sin romper claves foráneas ni perder filas", async () => {
+    await limpiarBase();
+    await applyD1Migrations(env.DB, migraciones().filter((m) => !m.name.includes("0004")));
+    const aplicar = (sql: string, ...v: unknown[]) => env.DB.prepare(sql).bind(...v).run();
+    await aplicar("INSERT INTO cuotas (id_cuota, id_contrato, fecha_vencimiento, estado) VALUES ('DEMO-001-XA', 'DEMO-001', '2026-06-30', 'pendiente'), ('DEMO-001-XB', 'DEMO-001', '2026-06-20', 'pagada')");
+    await aplicar("INSERT INTO corridas (id, nivel, fecha_corte, reglas_version, origen, estado, total, creada_en, publicada_en) VALUES ('c1', 'contrato', '2026-06-15', 2, 'mock', 'publicada', 1, '2026-06-15T00:00:00.000Z', '2026-06-15T00:00:00.000Z'), ('c2', 'cuota', '2026-06-15', 2, 'mock', 'publicada', 1, '2026-06-15T00:00:00.000Z', '2026-06-15T00:00:00.000Z')");
+    await aplicar("INSERT INTO predicciones (corrida_id, id_contrato, posicion, en_alerta, probabilidad, confianza, dias_con_senal, motivo, evidencias) VALUES ('c1', 'DEMO-001', 1, 1, 0.5, 'alta', 12, 'menos_trabajo', '[]')");
+    await aplicar("INSERT INTO predicciones_cuota (corrida_id, id_cuota, id_contrato, posicion, en_alerta, probabilidad, confianza, dias_con_senal, motivo, motivo_origen, evidencias, datos_hasta) VALUES ('c2', 'DEMO-001-C1', 'DEMO-001', 1, 1, 0.5, 'alta', 12, 'menos_trabajo', 'reglas', '[]', '2026-06-15')");
+    await aplicar("INSERT INTO analisis (id, corrida_id, id_contrato, reglas_version, origen, contenido, creado_en) VALUES ('a1', 'c1', 'DEMO-001', 2, 'mock', '{}', 't')");
+    await aplicar("INSERT INTO decisiones (id, analisis_id, id_contrato, tipo, usuario, creada_en) VALUES ('d1', 'a1', 'DEMO-001', 'aprobar', 'u', 't')");
+    const antes = (await env.DB.prepare("SELECT * FROM contratos ORDER BY id_contrato").all()).results;
+
+    await applyD1Migrations(env.DB, migraciones());
+
+    expect((await env.DB.prepare("PRAGMA foreign_key_check").all()).results).toEqual([]);
+    expect((await env.DB.prepare("SELECT * FROM contratos ORDER BY id_contrato").all()).results).toEqual(antes);
+    const cuenta = async (t: string) => (await env.DB.prepare(`SELECT count(*) AS n FROM ${t}`).first<{ n: number }>())!.n;
+    expect([await cuenta("contratos"), await cuenta("cuotas"), await cuenta("corridas"), await cuenta("predicciones"), await cuenta("predicciones_cuota"), await cuenta("analisis"), await cuenta("decisiones")]).toEqual([50, 77, 2, 1, 1, 1, 1]);
+    // Las ficticias toman su sufijo; las demás siguen desde el 3 por vencimiento.
+    const n = Object.fromEntries((await cuotas()).map((q) => [q.id_cuota, q.n_cuota]));
+    expect(n).toMatchObject({ "DEMO-001-C1": 1, "DEMO-002-C1": 1, "DEMO-002-C2": 2, "DEMO-001-XB": 3, "DEMO-001-XA": 4 });
+    expect(Object.values(n).every((x) => Number.isInteger(x) && x >= 1)).toBe(true);
+    // El esquema de arriba permite null y mantiene los controles.
+    await aplicar("INSERT INTO contratos (id_contrato, producto, modelo_rastreador, fecha_estado, dias_atraso) VALUES ('DEMO-NULO', NULL, NULL, '2026-06-15', 0)");
+    await expect(aplicar("INSERT INTO contratos (id_contrato, producto, modelo_rastreador, fecha_estado, dias_atraso) VALUES ('DEMO-MALO', 'Z', NULL, '2026-06-15', 0)")).rejects.toThrow();
+    await expect(aplicar("INSERT INTO cuotas (id_cuota, id_contrato, n_cuota, fecha_vencimiento, estado) VALUES ('DEMO-X', 'DEMO-NO-EXISTE', 1, '2026-06-30', 'pendiente')")).rejects.toThrow();
+    await expect(aplicar("INSERT INTO cuotas (id_cuota, id_contrato, n_cuota, fecha_vencimiento, estado) VALUES ('DEMO-X', 'DEMO-001', 1, '2026-06-30', 'pendiente')")).rejects.toThrow();
+    const v = (await env.DB.prepare("SELECT version, usuario FROM reglas ORDER BY version").all<{ version: number; usuario: string }>()).results;
+    expect(v.map((r) => r.version)).toEqual([1, 2, 3]);
+    expect(v[2]!.usuario).toBe("sistema");
+    // Sigue funcionando de punta a punta.
+    expect((await pedir("/v1/contratos/importar", "POST", { contratos: [{ id_contrato: "DEMO-NULO", producto: null, modelo_rastreador: null, fecha_estado: "2026-06-15", dias_atraso: 0 }] })).status).toBe(200);
+    expect(await leer(await correr())).toMatchObject({ estado: "publicada", total: 51 });
+    const ficha = await leer(await pedir("/v1/contratos/DEMO-NULO"));
+    expect(ficha.error).toBeUndefined();
+    expect(ficha.contrato).toMatchObject({ producto: null, modelo_rastreador: null });
   });
   it("rechaza límites inconsistentes al guardar reglas", async () => {
     const { version, reglas } = await leer(await pedir("/v1/reglas"));
@@ -542,6 +615,52 @@ describe("migración 0003", () => {
     expect((await pedir("/v1/reglas", "PUT", { version_esperada: version, nota: "malas", reglas: malas })).status).toBe(422);
     const extra = { ...reglas, limites: { ...reglas.limites, otro: 1 } };
     expect((await pedir("/v1/reglas", "PUT", { version_esperada: version, nota: "extra", reglas: extra })).status).toBe(422);
+  });
+});
+
+describe("archivo generado por el convertidor local", () => {
+  /** Deja solo los contratos y cuotas del ejemplo, como se cargan los JSON del convertidor. */
+  const cargarEjemplo = async () => {
+    const { archivo, fecha_corte } = ejemploCorridaCuota;
+    await env.DB.exec("DELETE FROM cuotas");
+    await env.DB.exec("DELETE FROM contratos");
+    const hasta = new Map<string, string>();
+    for (const p of archivo.predicciones) hasta.set(p.id_contrato, p.datos_hasta > (hasta.get(p.id_contrato) ?? "") ? p.datos_hasta : hasta.get(p.id_contrato)!);
+    const importar = async (ruta: string, cuerpo: object) => expect((await pedir(ruta, "POST", cuerpo)).status).toBe(200);
+    await importar("/v1/contratos/importar", { contratos: [...hasta].map(([id_contrato, fecha_estado]) => ({ id_contrato, producto: null, modelo_rastreador: null, fecha_estado, dias_atraso: 0 })) });
+    await importar("/v1/cuotas/importar", {
+      cuotas: archivo.predicciones.map((p) => ({ id_cuota: p.id_cuota, id_contrato: p.id_contrato, n_cuota: Number(p.id_cuota.split("-C")[1]), fecha_vencimiento: "2026-06-20", estado: "pendiente" })),
+    });
+    return { fecha_corte, nivel: "cuota", archivo };
+  };
+
+  it("el ejemplo cumple el esquema y se publica con motivos calculados por las reglas", async () => {
+    expect(RespuestaModeloCuotas.safeParse(ejemploCorridaCuota.archivo).success).toBe(true);
+    const cuerpo = await cargarEjemplo();
+    const r = await pedir("/v1/corridas", "POST", cuerpo);
+    expect(r.status).toBe(201);
+    expect(await leer(r)).toMatchObject({ estado: "publicada", origen: "archivo", nivel: "cuota", modelo_id: "pipeline-demo", total: 4 });
+    const l = (await leer(await pedir("/v1/cuotas?limite=100"))).cuotas as { id_cuota: string; n_cuota: number; motivo: string; motivo_origen: string; en_alerta: boolean; datos_hasta: string }[];
+    expect(l.map((c) => c.id_cuota)).toEqual(["DEMO-0003-C1", "DEMO-0001-C1", "DEMO-0001-C2", "DEMO-0002-C1"]);
+    expect(l.every((c) => c.motivo_origen === "reglas")).toBe(true);
+    expect(l.map((c) => c.motivo)).toEqual(["sin_senal", "menos_trabajo", "menos_trabajo", "sin_alerta"]);
+    expect(l.map((c) => c.n_cuota)).toEqual([1, 1, 2, 1]);
+    expect(l.filter((c) => c.en_alerta).map((c) => c.id_cuota)).toEqual(["DEMO-0003-C1"]);
+    expect(l[0]!.datos_hasta).toBe("2026-06-12");
+    const csv = (await (await pedir("/v1/export.csv?nivel=cuota")).text()).trim().split("\n");
+    expect(csv).toEqual([
+      "id_contrato,n_cuota,fecha_vencimiento,probabilidad",
+      "DEMO-0001,1,2026-06-20,0.620000",
+      "DEMO-0001,2,2026-06-20,0.180000",
+      "DEMO-0002,1,2026-06-20,0.070000",
+      "DEMO-0003,1,2026-06-20,0.810000",
+    ]);
+  });
+  it("sigue rechazando una fuga aunque el archivo venga del convertidor", async () => {
+    const cuerpo = await cargarEjemplo();
+    const fuga = structuredClone(cuerpo);
+    fuga.archivo.predicciones[0]!.datos_hasta = "2026-06-20"; // el día del vencimiento
+    expect((await leer(await pedir("/v1/corridas", "POST", fuga))).error.codigo).toBe("fuga_temporal_modelo");
   });
 });
 
@@ -587,6 +706,12 @@ describe("reglas", () => {
     const base = cs.filter((c) => c.producto !== "A" && c.dias_atraso < 7).length;
     expect(alertas).toHaveLength(Math.ceil(base * 0.2));
     expect(alertas.every((c) => c.producto !== "A" && c.dias_atraso < 7)).toBe(true);
+  });
+  it("un producto null nunca está excluido", async () => {
+    const { reglas } = (await leer(await pedir("/v1/reglas"))) as { reglas: Reglas };
+    const cs = (await contratos()).map((c) => ({ ...c, producto: null, modelo_rastreador: null }));
+    const filas = priorizar(predecirMock(P, cs).predicciones, cs, { ...reglas, productos_excluidos: ["A", "B", "C"] });
+    expect(filas.filter((f) => f.en_alerta)).toHaveLength(Math.ceil(cs.length * 0.2));
   });
 });
 
@@ -718,6 +843,21 @@ describe("agente y decisiones", () => {
 
   const llamada = (name: string, args: object, id = "c1") => ({ type: "function_call", id, name, arguments: args });
   const buena = { motivo: "menos_trabajo", accion: "mensaje_apoyo", mensaje: "Hola, ¿todo bien con tu unidad?", evidencias_usadas: ["dias_trabajados_7d"] };
+  it("si el producto es null, Gemini no lo recibe", async () => {
+    const id = await casoConMensaje();
+    env.AGENTE_MODO = "api";
+    await env.DB.prepare("UPDATE contratos SET producto = NULL, modelo_rastreador = NULL WHERE id_contrato = ?1").bind(id).run();
+    const cuerpos: string[] = [];
+    simularFetch((_, i) => {
+      cuerpos.push(i.body as string);
+      return Response.json({ steps: [cuerpos.length === 1 ? llamada("consultar_prediccion", {}) : llamada("entregar_analisis", buena)] });
+    });
+    expect((await analizar(id)).origen).toBe("api");
+    const resultado = (JSON.parse(cuerpos[1]!) as { input: { type: string; result?: { text: string }[] }[] }).input.find((p) => p.type === "function_result")!;
+    const datos = JSON.parse(resultado.result![0]!.text) as Record<string, unknown>;
+    expect(datos).toHaveProperty("dias_atraso");
+    expect(datos).not.toHaveProperty("producto");
+  });
   it("Gemini consulta, corrige tras el verificador y no recibe el id ni guarda historial", async () => {
     const id = await casoConMensaje();
     env.AGENTE_MODO = "api";
@@ -772,7 +912,7 @@ describe("agente y decisiones", () => {
 });
 
 describe("ajustes de alertas, motivos y cuotas", () => {
-  const importarCuota = (q: Partial<Cuota> & { id_cuota: string; id_contrato: string; fecha_vencimiento: string }) =>
+  const importarCuota = (q: Partial<Cuota> & { id_cuota: string; id_contrato: string; n_cuota: number; fecha_vencimiento: string }) =>
     pedir("/v1/cuotas/importar", "POST", { cuotas: [{ estado: "pendiente", ...q }] });
   const publicarContratos = async (cambios: Record<string, Partial<Omit<PrediccionModelo, "id_contrato">>>) => {
     const archivo = predecirMock(P, await contratos());
@@ -829,7 +969,7 @@ describe("ajustes de alertas, motivos y cuotas", () => {
     const antes = await alertas();
     expect(antes).toHaveLength(15);
     const q = antes[0]!;
-    expect((await importarCuota({ id_cuota: q.id_cuota, id_contrato: q.id_contrato, fecha_vencimiento: q.fecha_vencimiento, estado: "pagada" })).status).toBe(200);
+    expect((await importarCuota({ id_cuota: q.id_cuota, id_contrato: q.id_contrato, n_cuota: q.n_cuota, fecha_vencimiento: q.fecha_vencimiento, estado: "pagada" })).status).toBe(200);
     expect((await alertas()).map((c) => c.id_cuota)).not.toContain(q.id_cuota);
     expect((await alertas())).toHaveLength(14);
     const todas = (await leer(await pedir("/v1/cuotas?limite=100"))).cuotas as { id_cuota: string; en_alerta: boolean }[];
@@ -837,7 +977,7 @@ describe("ajustes de alertas, motivos y cuotas", () => {
     const ficha = await leer(await pedir(`/v1/contratos/${q.id_contrato}`));
     expect(ficha.cuotas.find((c: { id_cuota: string }) => c.id_cuota === q.id_cuota).prediccion.en_alerta).toBe(false);
     const csv = await (await pedir("/v1/export.csv?nivel=cuota&permitir_mock=true")).text();
-    expect(csv).toContain(`${q.id_cuota},2026-06-15,`);
+    expect(csv).toContain(`${q.id_contrato},${q.n_cuota},${q.fecha_vencimiento},`);
     // En una corrida nueva la pagada tampoco cuenta en la base: 70 cuotas pendientes dan 14 alertas.
     await correrCuotas();
     expect(await alertas()).toHaveLength(14);
@@ -845,7 +985,7 @@ describe("ajustes de alertas, motivos y cuotas", () => {
 
   it("el motivo de una cuota no usa el atraso del contrato si su estado llega al vencimiento", async () => {
     // DEMO-017 tiene 9 días de atraso y estado del 2026-06-15.
-    expect((await importarCuota({ id_cuota: "DEMO-017-X", id_contrato: "DEMO-017", fecha_vencimiento: "2026-06-15" })).status).toBe(200);
+    expect((await importarCuota({ id_cuota: "DEMO-017-X", id_contrato: "DEMO-017", n_cuota: 3, fecha_vencimiento: "2026-06-15" })).status).toBe(200);
     expect((await correrCuotas()).status).toBe(201);
     const l = (await leer(await pedir("/v1/cuotas?id_contrato=DEMO-017"))).cuotas as { id_cuota: string; motivo: string; datos_hasta: string }[];
     expect(l.find((c) => c.id_cuota === "DEMO-017-C1")!.motivo).toBe("atraso_grande");
@@ -863,7 +1003,7 @@ describe("ajustes de alertas, motivos y cuotas", () => {
     expect(b.id).not.toBe(a.id);
     expect(b.accion).toBe("evaluar_pago_fraccionado");
     // Si la cuota deja de estar pendiente, ya no cuenta.
-    await importarCuota({ id_cuota: "DEMO-001-C1", id_contrato: "DEMO-001", fecha_vencimiento: "2026-06-24", estado: "pagada" });
+    await importarCuota({ id_cuota: "DEMO-001-C1", id_contrato: "DEMO-001", n_cuota: 1, fecha_vencimiento: "2026-06-24", estado: "pagada" });
     expect((await leer(await pedir("/v1/contratos/DEMO-001/analisis", "POST"))).accion).toBe("no_contactar");
   });
 });
@@ -871,5 +1011,5 @@ describe("ajustes de alertas, motivos y cuotas", () => {
 it("publica la documentación OpenAPI", async () => {
   const d = await leer(await pedir("/openapi.json", "GET", undefined, ""));
   expect(Object.keys(d.paths)).toEqual(expect.arrayContaining(["/api/v1/contratos/{id}/analisis", "/api/v1/cuotas", "/api/v1/cuotas/importar"]));
-  expect(d.info.version).toBe("0.2.0");
+  expect(d.info.version).toBe("0.3.0");
 });

@@ -217,7 +217,7 @@ app.openapi(
 app.openapi(
   createRoute({
     method: "post", path: "/api/v1/cuotas/importar", tags: ["Cuotas"], summary: "Carga o actualiza cuotas",
-    description: "Si algún contrato no existe responde 422 con la cuenta y no importa nada.",
+    description: "Si algún contrato no existe, o un (id_contrato, n_cuota) se repite o choca con otra cuota guardada, responde 422 y no importa nada.",
     request: cuerpo(z.strictObject({ cuotas: z.array(E.Cuota).min(1).max(1000) })),
     responses: { 200: json(z.object({ importadas: z.int() }), "Cuotas cargadas"), ...errores },
   }),
@@ -264,7 +264,7 @@ app.openapi(
 app.openapi(
   createRoute({
     method: "get", path: "/api/v1/export.csv", tags: ["Corridas"], summary: "Predicciones en CSV",
-    description: "Rechaza corridas simuladas salvo con permitir_mock=true, para no entregarlas por error. Con nivel=cuota usa la última corrida de cuotas.",
+    description: "Rechaza corridas simuladas salvo con permitir_mock=true, para no entregarlas por error. Con nivel=cuota usa la última corrida de cuotas y sus columnas son id_contrato,n_cuota,fecha_vencimiento,probabilidad.",
     request: { query: corridaQuery.extend({ nivel: E.Nivel.default("contrato"), permitir_mock: z.enum(["true", "false"]).default("false") }) },
     responses: { 200: { description: "CSV", content: { "text/csv": { schema: z.string() } } }, ...errores },
   }),
@@ -272,17 +272,29 @@ app.openapi(
     const q = c.req.valid("query");
     const corrida = await datos.corridaPublicada(c.env.DB, q.corrida, q.nivel);
     if (corrida.origen === "mock" && q.permitir_mock !== "true") throw new ErrorApp(409, "predicciones_simuladas", "Esta corrida es del modelo falso; no sirve para la entrega");
-    // Las cuotas refinanciadas conservan su predicción y salen en el archivo.
-    const [columna, tabla] = q.nivel === "cuota" ? ["id_cuota", "predicciones_cuota"] : ["id_contrato", "predicciones"];
-    const { results } = await c.env.DB.prepare(`SELECT ${columna} AS id, probabilidad FROM ${tabla} WHERE corrida_id = ?1 ORDER BY ${columna}`).bind(corrida.id).all<{ id: string; probabilidad: number }>();
-    const filas = results.map((f) => `${f.id},${corrida.fecha_corte},${f.probabilidad.toFixed(6)}`);
-    return c.text([`${columna},fecha_corte,probabilidad`, ...filas].join("\n") + "\n", 200, {
+    // Las cuotas refinanciadas conservan su predicción y salen en el archivo. El de cuotas lleva la fecha de vencimiento en vez de la de corte.
+    let encabezado: string;
+    let filas: string[];
+    if (q.nivel === "cuota") {
+      const { results } = await c.env.DB.prepare(
+        "SELECT q.id_contrato, q.n_cuota, q.fecha_vencimiento, p.probabilidad FROM predicciones_cuota p JOIN cuotas q ON q.id_cuota = p.id_cuota WHERE p.corrida_id = ?1 ORDER BY q.id_contrato, q.n_cuota",
+      )
+        .bind(corrida.id)
+        .all<{ id_contrato: string; n_cuota: number; fecha_vencimiento: string; probabilidad: number }>();
+      encabezado = "id_contrato,n_cuota,fecha_vencimiento,probabilidad";
+      filas = results.map((f) => `${f.id_contrato},${f.n_cuota},${f.fecha_vencimiento},${f.probabilidad.toFixed(6)}`);
+    } else {
+      const { results } = await c.env.DB.prepare("SELECT id_contrato AS id, probabilidad FROM predicciones WHERE corrida_id = ?1 ORDER BY id_contrato").bind(corrida.id).all<{ id: string; probabilidad: number }>();
+      encabezado = "id_contrato,fecha_corte,probabilidad";
+      filas = results.map((f) => `${f.id},${corrida.fecha_corte},${f.probabilidad.toFixed(6)}`);
+    }
+    return c.text([encabezado, ...filas].join("\n") + "\n", 200, {
       "content-type": "text/csv; charset=utf-8",
       "content-disposition": `attachment; filename="predicciones_${q.nivel}_${corrida.fecha_corte}_${corrida.origen}.csv"`,
     });
   },
 );
 
-app.doc31("/api/openapi.json", { openapi: "3.1.0", info: { title: "Cobranza preventiva: API", version: "0.2.0" } });
+app.doc31("/api/openapi.json", { openapi: "3.1.0", info: { title: "Cobranza preventiva: API", version: "0.3.0" } });
 
 export default app satisfies ExportedHandler<Entorno>;

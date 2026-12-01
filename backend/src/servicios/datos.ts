@@ -56,14 +56,24 @@ export async function importarContratos(env: Entorno, contratos: Contrato[]): Pr
 export async function importarCuotas(env: Entorno, cuotas: Cuota[]): Promise<number> {
   exigirIdsPermitidos(env, cuotas.flatMap((q) => [q.id_cuota, q.id_contrato]));
   if (new Set(cuotas.map((q) => q.id_cuota)).size !== cuotas.length) throw new ErrorApp(422, "cuotas_duplicadas", "Hay cuotas repetidas");
+  if (new Set(cuotas.map((q) => `${q.id_contrato}|${q.n_cuota}`)).size !== cuotas.length) {
+    throw new ErrorApp(422, "cuotas_duplicadas", "Hay cuotas con el mismo contrato y número de cuota");
+  }
   const json = JSON.stringify(cuotas);
   const sin = await env.DB.prepare("SELECT count(DISTINCT value ->> 'id_contrato') AS n FROM json_each(?1) WHERE (value ->> 'id_contrato') NOT IN (SELECT id_contrato FROM contratos)").bind(json).first<{ n: number }>();
   if (sin!.n) throw new ErrorApp(422, "contratos_inexistentes", "Hay cuotas de contratos que no existen", { contratos: sin!.n });
+  // Un número de cuota ya ocupado en el contrato por otra cuota guardada también es un choque.
+  const choques = await env.DB.prepare(
+    `SELECT count(*) AS n FROM json_each(?1) j JOIN cuotas c ON c.id_contrato = j.value ->> 'id_contrato' AND c.n_cuota = j.value ->> 'n_cuota' AND c.id_cuota <> j.value ->> 'id_cuota'`,
+  )
+    .bind(json)
+    .first<{ n: number }>();
+  if (choques!.n) throw new ErrorApp(422, "n_cuota_en_conflicto", "Hay cuotas cuyo número ya lo usa otra cuota del mismo contrato", { cuotas: choques!.n });
   await env.DB.prepare(
-    `INSERT INTO cuotas (id_cuota, id_contrato, fecha_vencimiento, estado)
-     SELECT value ->> 'id_cuota', value ->> 'id_contrato', value ->> 'fecha_vencimiento', value ->> 'estado'
+    `INSERT INTO cuotas (id_cuota, id_contrato, n_cuota, fecha_vencimiento, estado)
+     SELECT value ->> 'id_cuota', value ->> 'id_contrato', value ->> 'n_cuota', value ->> 'fecha_vencimiento', value ->> 'estado'
      FROM json_each(?1) WHERE true
-     ON CONFLICT (id_cuota) DO UPDATE SET id_contrato = excluded.id_contrato, fecha_vencimiento = excluded.fecha_vencimiento, estado = excluded.estado`,
+     ON CONFLICT (id_cuota) DO UPDATE SET id_contrato = excluded.id_contrato, n_cuota = excluded.n_cuota, fecha_vencimiento = excluded.fecha_vencimiento, estado = excluded.estado`,
   )
     .bind(json)
     .run();
@@ -120,7 +130,7 @@ function marcar<T extends { probabilidad: number }>(items: T[], clave: (x: T) =>
   let cupo = Math.ceil((orden.filter(elegible).length * porcentaje) / 100);
   return orden.map((x, i) => ({ ...x, posicion: i + 1, en_alerta: elegible(x) && cupo-- > 0 ? 1 : 0 }));
 }
-const elegibleContrato = (c: Contrato, r: Reglas) => !r.productos_excluidos.includes(c.producto) && (r.base_alerta === "todos" || c.dias_atraso < r.umbral_dias);
+const elegibleContrato = (c: Contrato, r: Reglas) => !(c.producto !== null && r.productos_excluidos.includes(c.producto)) && (r.base_alerta === "todos" || c.dias_atraso < r.umbral_dias);
 
 export function priorizar<T extends { id_contrato: string; probabilidad: number }>(predicciones: T[], contratos: Contrato[], r: Reglas) {
   const porId = new Map(contratos.map((c) => [c.id_contrato, c]));
@@ -281,7 +291,7 @@ export interface FilaCuota extends Cuota {
 export async function listarCuotas(db: D1Database, corridaId: string, f: { desde: number; limite: number; solo_alertas: boolean; motivo?: string; id_contrato?: string }) {
   const { results } = await db
     .prepare(
-      `SELECT q.id_cuota, q.id_contrato, q.fecha_vencimiento, q.estado, p.posicion, (p.en_alerta = 1 AND q.estado = 'pendiente') AS en_alerta, p.probabilidad, p.confianza, p.dias_con_senal, p.motivo, p.motivo_origen, p.datos_hasta
+      `SELECT q.id_cuota, q.id_contrato, q.n_cuota, q.fecha_vencimiento, q.estado, p.posicion, (p.en_alerta = 1 AND q.estado = 'pendiente') AS en_alerta, p.probabilidad, p.confianza, p.dias_con_senal, p.motivo, p.motivo_origen, p.datos_hasta
        FROM predicciones_cuota p JOIN cuotas q ON q.id_cuota = p.id_cuota
        WHERE p.corrida_id = ?1 AND p.posicion > ?2 AND (?3 = 0 OR (p.en_alerta = 1 AND q.estado = 'pendiente')) AND (?4 IS NULL OR p.motivo = ?4) AND (?5 IS NULL OR p.id_contrato = ?5)
        ORDER BY p.posicion LIMIT ?6`,
@@ -294,6 +304,7 @@ export async function listarCuotas(db: D1Database, corridaId: string, f: { desde
 
 interface FilaCuotaFicha {
   id_cuota: string;
+  n_cuota: number;
   fecha_vencimiento: string;
   estado: Cuota["estado"];
   posicion: number | null;
@@ -313,7 +324,7 @@ export async function cuotasDeContrato(db: D1Database, id: string) {
   const corrida = await corridaCuotasOpcional(db);
   const { results } = await db
     .prepare(
-      `SELECT q.id_cuota, q.fecha_vencimiento, q.estado, p.posicion, (p.en_alerta = 1 AND q.estado = 'pendiente') AS en_alerta, p.probabilidad, p.confianza, p.dias_con_senal, p.motivo, p.motivo_origen, p.datos_hasta, p.indicadores, p.evidencias
+      `SELECT q.id_cuota, q.n_cuota, q.fecha_vencimiento, q.estado, p.posicion, (p.en_alerta = 1 AND q.estado = 'pendiente') AS en_alerta, p.probabilidad, p.confianza, p.dias_con_senal, p.motivo, p.motivo_origen, p.datos_hasta, p.indicadores, p.evidencias
        FROM cuotas q LEFT JOIN predicciones_cuota p ON p.id_cuota = q.id_cuota AND p.corrida_id = ?2
        WHERE q.id_contrato = ?1 ORDER BY q.fecha_vencimiento, q.id_cuota`,
     )
@@ -321,6 +332,7 @@ export async function cuotasDeContrato(db: D1Database, id: string) {
     .all<FilaCuotaFicha>();
   const cuotas = results.map((f) => ({
     id_cuota: f.id_cuota,
+    n_cuota: f.n_cuota,
     fecha_vencimiento: f.fecha_vencimiento,
     estado: f.estado,
     prediccion:

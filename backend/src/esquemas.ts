@@ -143,14 +143,15 @@ export const Analisis = PropuestaAgente.extend({
 // ---------- API pública ----------
 export const Contrato = z.strictObject({
   id_contrato: IdContrato,
-  producto: Producto,
-  modelo_rastreador: z.string().min(1).max(60),
+  producto: Producto.nullable().describe("null si el pipeline no lo trae; un producto null nunca está excluido"),
+  modelo_rastreador: z.string().min(1).max(60).nullable(),
   fecha_estado: Fecha,
   dias_atraso: z.int().min(0),
 });
 export const Cuota = z.strictObject({
   id_cuota: IdCuota,
   id_contrato: IdContrato,
+  n_cuota: z.int().min(1).describe("Número de la cuota dentro del contrato; no se repite en un mismo contrato"),
   fecha_vencimiento: Fecha,
   estado: z.enum(ESTADOS_CUOTA),
 });

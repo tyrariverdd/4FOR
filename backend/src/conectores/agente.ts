@@ -6,7 +6,7 @@ import { pedirJson } from "./http";
 
 export interface Caso {
   prediccion: Prediccion;
-  producto: string;
+  producto: string | null;
   dias_atraso: number;
   reglas: Reglas;
   contexto: ContextoAcciones;
@@ -92,7 +92,7 @@ async function conGemini(env: Entorno, c: Caso): Promise<PropuestaAgente> {
   const p = c.prediccion;
   // No se envía el identificador del contrato: el agente no lo necesita.
   const datos: Record<string, () => unknown> = {
-    consultar_prediccion: () => ({ probabilidad: p.probabilidad, motivo: p.motivo, evidencias: p.evidencias, producto: c.producto, dias_atraso: c.dias_atraso }),
+    consultar_prediccion: () => ({ probabilidad: p.probabilidad, motivo: p.motivo, evidencias: p.evidencias, ...(c.producto === null ? {} : { producto: c.producto }), dias_atraso: c.dias_atraso }),
     consultar_senal: () => ({ dias_con_senal: p.dias_con_senal, confianza: p.confianza }),
     consultar_politica: () => {
       const motivos = motivosPermitidos(p);
