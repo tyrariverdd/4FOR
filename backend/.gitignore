@@ -13,3 +13,4 @@ datos/**/*.json
 datos/**/*.parquet
 *.parquet
 __pycache__/
+cookies.txt
