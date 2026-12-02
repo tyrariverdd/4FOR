@@ -6,6 +6,19 @@ Solución del equipo 4FOR para el reto de Millennium en HACK[CIS] 2026. La soluc
 - propone una gestión para cada caso según el protocolo de cobranza del equipo;
 - deja la decisión a una persona, que aprueba cada gestión antes de ejecutarla.
 
+## Demo en línea
+
+**https://4for-frontend.vercel.app**
+
+No hay que instalar ni correr nada: la interfaz está en Vercel y el backend, el motor y el agente en Cloudflare Workers, siempre disponibles.
+
+1. Abrir el enlace.
+2. Iniciar sesión con el usuario `jurado4for` y la clave `Cobranza-Demo-2026!x` (solo para esta demo; se desactivan al terminar la evaluación).
+3. Si la bandeja está vacía o aparece «Las reglas cambiaron», pulsar **Actualizar** para traer las predicciones del motor.
+4. Abrir un caso y pulsar **Agente**: se muestran el motivo, la acción que permite el protocolo y, si corresponde, el mensaje para el titular. La persona aprueba o descarta con un comentario.
+
+La demo usa solo datos sintéticos (ids `DEMO-`): muestra el flujo completo, no la calidad del modelo. La calidad se midió con datos reales en local (ver «Resultados del modelo»); esos datos nunca salen de la máquina.
+
 ## Componentes
 
 | Parte | Dónde | Qué hace |
@@ -14,8 +27,8 @@ Solución del equipo 4FOR para el reto de Millennium en HACK[CIS] 2026. La soluc
 | Predicciones | [`predicciones/`](predicciones/README.md) | Los dos CSV entregados: por contrato (492) y por cuota (702) |
 | Motor | [`motor/`](motor/README.md) | Pipeline semanal que calcula las variables y puntúa con los modelos del notebook. Un Worker de Cloudflare sirve las predicciones al backend en milisegundos |
 | Backend | [`backend/`](backend/README.md) | API en Cloudflare Workers + D1: trae las predicciones, decide el motivo y la acción con reglas versionadas, prioriza y registra la decisión de la persona |
-| Agente | [`agente/`](agente/README.md) y `backend/src/conectores/agente.ts` | Propone motivo, acción y mensaje con una cadena de proveedores de IA, verificador y plantilla de respaldo. En `agente/` está la versión por lotes (Python y TypeScript) |
-| Interfaz | Vercel ([backend/README.md](backend/README.md#frontend)) | Consume la API del backend en `/api/*` |
+| Agente | [`agente/`](agente/README.md) | Se encarga de proponer la acción y el mensaje de cada caso, solo entre las acciones que permite el protocolo. El backend verifica su propuesta antes de mostrarla |
+| Interfaz | [4for-frontend.vercel.app](https://4for-frontend.vercel.app) | Bandeja de casos, detalle y decisión. Consume la API del backend en `/api/*` |
 
 ```
 pagos + GPS ─► motor (cada lunes) ─► Worker del motor ─► backend ─► agente ─► interfaz ─► persona que aprueba
