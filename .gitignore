@@ -1,0 +1,15 @@
+# Datos del reto (Ley 29733): nunca al repositorio
+*.xlsx
+*.parquet
+*.json.gz
+modelo/*.csv
+modelo/data/
+modelo/entrega/
+modelo/busqueda/
+modelo/artefactos/
+# Secretos
+.env
+.env.*
+# Python
+__pycache__/
+*.pyc

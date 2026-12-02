@@ -10,7 +10,8 @@ Solución del equipo 4FOR para el reto de Millennium en HACK[CIS] 2026. La soluc
 
 | Parte | Dónde | Qué hace |
 |---|---|---|
-| Datos y modelo | Repo [Data-4FOR](https://github.com/tyrariverdd/Data-4FOR) | Descarga y unión del GPS diario, y el notebook del modelo que genera los dos entregables del reto |
+| Modelo | [`modelo/`](modelo/README.md) | Notebook ejecutado que genera los dos entregables, descarga del GPS y parámetros guardados para reproducirlos |
+| Predicciones | [`predicciones/`](predicciones/README.md) | Los dos CSV entregados: por contrato (492) y por cuota (702) |
 | Motor | [`motor/`](motor/README.md) | Pipeline semanal que calcula las variables y puntúa con los modelos del notebook. Un Worker de Cloudflare sirve las predicciones al backend en milisegundos |
 | Backend | [`backend/`](backend/README.md) | API en Cloudflare Workers + D1: trae las predicciones, decide el motivo y la acción con reglas versionadas, prioriza y registra la decisión de la persona |
 | Agente | [`agente/`](agente/README.md) y `backend/src/conectores/agente.ts` | Propone motivo, acción y mensaje con una cadena de proveedores de IA, verificador y plantilla de respaldo. En `agente/` está la versión por lotes (Python y TypeScript) |
@@ -35,7 +36,7 @@ Hipótesis del GPS:
 - **Entregable 1, refutada:** quitar las variables de GPS no cambia los casos encontrados, y un GPS barajado da lo mismo.
 - **Entregable 2, apoyo débil:** el PR-AUC mejora con GPS en 8 de 9 modelos. El recall cambia dentro del ruido.
 
-El detalle está en el notebook de Data-4FOR.
+El detalle está en el notebook de [`modelo/`](modelo/README.md).
 
 ## Pruebas
 
@@ -59,7 +60,7 @@ En orden. Cada paso está detallado en el README de su carpeta.
 
 ## Datos y privacidad
 
-- **Datos del reto:** son confidenciales (Ley 29733). No están en esta repo ni se suben a ningún servicio. El despliegue público usa solo datos sintéticos con ids `DEMO-`, los únicos que acepta el backend con `DATOS=ficticios`.
+- **Datos del reto:** son confidenciales (Ley 29733). No están en esta repo ni se suben a ningún servicio. Siguiendo las indicaciones de Millennium, el notebook no muestra filas de los insumos ni datos crudos de la API, y los CSV de predicciones solo tienen el código anonimizado, la fecha y la probabilidad. El despliegue público usa solo datos sintéticos con ids `DEMO-`, los únicos que acepta el backend con `DATOS=ficticios`.
 - **Datos sintéticos:** el motor los genera con estadísticas agregadas de la población (cuantiles sin extremos, proporciones y correlaciones), nunca con filas de clientes.
 - **Proveedores de IA:** no reciben el identificador del contrato.
 - **Decisión humana:** ninguna gestión se ejecuta sin la aprobación de una persona.

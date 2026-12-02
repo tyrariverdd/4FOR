@@ -1,0 +1,356 @@
+{
+ "E1": {
+  "logistica": {
+   "params": {
+    "set": "mixto_vif_amplio",
+    "C": 0.12299707519446039,
+    "l1_ratio": 0.1857448238451373
+   },
+   "recall_cv": 0.5016232144640895,
+   "pr_auc_cv": 0.6379246055996313,
+   "recall_por_fold": [
+    0.461,
+    0.5423
+   ],
+   "pruebas": 3179
+  },
+  "lightgbm": {
+   "params": {
+    "set": "boruta_sin_vif",
+    "learning_rate": 0.00508779840749221,
+    "n_estimators": 250,
+    "num_leaves": 43,
+    "max_depth": 5,
+    "min_child_samples": 7,
+    "subsample": 0.6098487463124961,
+    "colsample_bytree": 0.9850366492951588,
+    "reg_alpha": 1.7649507712055228,
+    "reg_lambda": 0.0048726369131798985,
+    "min_split_gain": 0.8162247487258399
+   },
+   "recall_cv": 0.5582109679352711,
+   "pr_auc_cv": 0.7265026424631628,
+   "recall_por_fold": [
+    0.5319,
+    0.5845
+   ],
+   "pruebas": 481
+  },
+  "xgboost": {
+   "params": {
+    "set": "mixto_vif",
+    "learning_rate": 0.056315785225603064,
+    "n_estimators": 200,
+    "max_depth": 3,
+    "min_child_weight": 1.0268853144740766,
+    "subsample": 0.6062206819549748,
+    "colsample_bytree": 0.3053492246309341,
+    "gamma": 2.483141242839059,
+    "reg_alpha": 0.002087471386379992,
+    "reg_lambda": 1.2912397010084007
+   },
+   "recall_cv": 0.5688492658076116,
+   "pr_auc_cv": 0.7427675388966032,
+   "recall_por_fold": [
+    0.5532,
+    0.5845
+   ],
+   "pruebas": 674
+  },
+  "catboost": {
+   "params": {
+    "set": "boruta_sin_vif",
+    "learning_rate": 0.01286349600931981,
+    "iterations": 200,
+    "depth": 4,
+    "l2_leaf_reg": 17.73678053769281,
+    "random_strength": 3.8064526727514107,
+    "bagging_temperature": 0.01616986538224493
+   },
+   "recall_cv": 0.5936220157826391,
+   "pr_auc_cv": 0.7407527482685783,
+   "recall_por_fold": [
+    0.5887,
+    0.5986
+   ],
+   "pruebas": 5617
+  },
+  "mlp": {
+   "params": {
+    "set": "boruta_sin_vif",
+    "lr": 0.007868126541255259,
+    "l2": 0.02117702599608182,
+    "n_capas": 3,
+    "ancho": 12,
+    "activacion": "relu",
+    "dropout": 0.1318073118841303
+   },
+   "recall_cv": 0.5830086904405154,
+   "pr_auc_cv": 0.7549615048186211,
+   "recall_por_fold": [
+    0.5745,
+    0.5915
+   ],
+   "pruebas": 3919
+  },
+  "mlp_kan": {
+   "params": {
+    "set": "boruta_sin_vif",
+    "lr": 0.000319483044397331,
+    "l2": 0.06685785087824515,
+    "n_capas": 2,
+    "ancho": 12,
+    "activacion": "relu",
+    "dropout": 0.48317676406640636,
+    "base": "bspline",
+    "lam_suave": 0.14648434772091304,
+    "grilla": 4,
+    "orden": 3
+   },
+   "recall_cv": 0.5547647587653581,
+   "pr_auc_cv": 0.7383249843838687,
+   "recall_por_fold": [
+    0.5532,
+    0.5563
+   ],
+   "pruebas": 194
+  },
+  "kan_aditiva_bspline": {
+   "params": {
+    "set": "mixto_vif",
+    "lr": 0.0002659989610079288,
+    "l2": 0.002669223307853714,
+    "lam_suave": 0.10078158304123255,
+    "grilla": 6,
+    "orden": 4
+   },
+   "recall_cv": 0.5511687144141444,
+   "pr_auc_cv": 0.7092594197459466,
+   "recall_por_fold": [
+    0.5319,
+    0.5704
+   ],
+   "pruebas": 329
+  },
+  "kan_aditiva_chebyshev": {
+   "params": {
+    "set": "mixto_vif_amplio",
+    "lr": 0.000682695368046106,
+    "l2": 0.006398803350472095,
+    "lam_suave": 0.05020017547507456,
+    "grado": 4
+   },
+   "recall_cv": 0.5652781939866147,
+   "pr_auc_cv": 0.737378853337077,
+   "recall_por_fold": [
+    0.539,
+    0.5915
+   ],
+   "pruebas": 720
+  },
+  "kan_2capas": {
+   "params": {
+    "set": "mixto_vif",
+    "lr": 0.021616774589507514,
+    "l2": 0.00013428054812584603,
+    "base": "chebyshev",
+    "ocultas": 4,
+    "lam_l1": 1.0225911316722915e-05,
+    "lam_suave": 0.24279801990242525,
+    "grado": 5
+   },
+   "recall_cv": 0.5298421736090301,
+   "pr_auc_cv": 0.6761737204213618,
+   "recall_por_fold": [
+    0.4752,
+    0.5845
+   ],
+   "pruebas": 1298
+  }
+ },
+ "E2": {
+  "logistica": {
+   "params": {
+    "set": "mixto_vif_amplio",
+    "C": 0.013584495460080278,
+    "l1_ratio": 0.39366014581460806
+   },
+   "recall_cv": 0.6621375542793109,
+   "pr_auc_cv": 0.5209780929164354,
+   "recall_por_fold": [
+    0.5785,
+    0.7458
+   ],
+   "pruebas": 5218,
+   "fallidas": 0
+  },
+  "lightgbm": {
+   "params": {
+    "set": "boruta_sin_vif",
+    "learning_rate": 0.005377315356281183,
+    "n_estimators": 100,
+    "num_leaves": 3,
+    "max_depth": 5,
+    "min_child_samples": 7,
+    "subsample": 0.5044124085766549,
+    "colsample_bytree": 0.8260579998822116,
+    "reg_alpha": 0.0028101195689226297,
+    "reg_lambda": 9.595997244217298,
+    "min_split_gain": 0.872269744077375
+   },
+   "recall_cv": 0.6950903487883457,
+   "pr_auc_cv": 0.5516512436202894,
+   "recall_por_fold": [
+    0.6529,
+    0.7373
+   ],
+   "pruebas": 5110,
+   "fallidas": 0
+  },
+  "xgboost": {
+   "params": {
+    "set": "boruta_sin_vif",
+    "learning_rate": 0.00565364587362005,
+    "n_estimators": 150,
+    "max_depth": 8,
+    "min_child_weight": 41.59703588517225,
+    "subsample": 0.6670804834904525,
+    "colsample_bytree": 0.9185945755051719,
+    "gamma": 0.20848429468224924,
+    "reg_alpha": 0.6853727710641485,
+    "reg_lambda": 0.00305304689711303
+   },
+   "recall_cv": 0.6907480039221179,
+   "pr_auc_cv": 0.5492983004650143,
+   "recall_por_fold": [
+    0.6612,
+    0.7203
+   ],
+   "pruebas": 4708,
+   "fallidas": 0
+  },
+  "catboost": {
+   "params": {
+    "set": "boruta_sin_vif",
+    "learning_rate": 0.013427546283543833,
+    "iterations": 200,
+    "depth": 3,
+    "l2_leaf_reg": 4.948790114287916,
+    "random_strength": 4.348925510576552,
+    "bagging_temperature": 0.12060757076249452
+   },
+   "recall_cv": 0.6784563664378764,
+   "pr_auc_cv": 0.550230265522506,
+   "recall_por_fold": [
+    0.6281,
+    0.7288
+   ],
+   "pruebas": 3782,
+   "fallidas": 0
+  },
+  "mlp": {
+   "params": {
+    "set": "boruta_sin_vif",
+    "lr": 0.00010467623999684163,
+    "l2": 0.08453992956031638,
+    "n_capas": 2,
+    "ancho": 30,
+    "activacion": "silu",
+    "dropout": 0.2527988731253574
+   },
+   "recall_cv": 0.6951954055189802,
+   "pr_auc_cv": 0.5875437815260018,
+   "recall_por_fold": [
+    0.6446,
+    0.7458
+   ],
+   "pruebas": 1107,
+   "fallidas": 0
+  },
+  "mlp_kan": {
+   "params": {
+    "set": "boruta_sin_vif",
+    "lr": 0.011510777743560728,
+    "l2": 3.293685537463244e-06,
+    "n_capas": 1,
+    "ancho": 21,
+    "activacion": "silu",
+    "dropout": 0.17685305116192965,
+    "base": "chebyshev",
+    "lam_suave": 6.21409915837983e-06,
+    "grado": 10
+   },
+   "recall_cv": 0.6787715366297801,
+   "pr_auc_cv": 0.5363116864311338,
+   "recall_por_fold": [
+    0.6033,
+    0.7542
+   ],
+   "pruebas": 1024,
+   "fallidas": 0
+  },
+  "kan_aditiva_bspline": {
+   "params": {
+    "set": "mixto_vif_amplio",
+    "lr": 0.0009575731376109439,
+    "l2": 0.05889736673446955,
+    "lam_suave": 0.0010649577842467297,
+    "grilla": 13,
+    "orden": 1
+   },
+   "recall_cv": 0.6497408600644348,
+   "pr_auc_cv": 0.521067720394907,
+   "recall_por_fold": [
+    0.5537,
+    0.7458
+   ],
+   "pruebas": 456,
+   "fallidas": 0
+  },
+  "kan_aditiva_chebyshev": {
+   "params": {
+    "set": "mixto_vif_amplio",
+    "lr": 0.0007880920192555252,
+    "l2": 0.00012503441834247535,
+    "lam_suave": 0.9641384945352782,
+    "grado": 2
+   },
+   "recall_cv": 0.645398515198207,
+   "pr_auc_cv": 0.5054726374410622,
+   "recall_por_fold": [
+    0.562,
+    0.7288
+   ],
+   "pruebas": 1320,
+   "fallidas": 0
+  },
+  "kan_2capas": {
+   "params": {
+    "set": "mixto_vif_amplio",
+    "lr": 0.00013150476265387355,
+    "l2": 0.09849927343888375,
+    "base": "chebyshev",
+    "ocultas": 8,
+    "lam_l1": 2.1676724661857004e-05,
+    "lam_suave": 0.6962997492492311,
+    "grado": 2
+   },
+   "recall_cv": 0.6573749824905449,
+   "pr_auc_cv": 0.5188328572927564,
+   "recall_por_fold": [
+    0.6198,
+    0.6949
+   ],
+   "pruebas": 776,
+   "fallidas": 0
+  }
+ },
+ "info": {
+  "fecha": "2026-12-02 10:55",
+  "nucleos": 61,
+  "presupuesto_min": 40.0,
+  "semillas_busqueda": 3,
+  "semillas_final": 10,
+  "nota": "E1: mejor prueba de la búsqueda de Vast excluyendo el set de 1 variable (mixto_vif_curva); E2: búsqueda de Vast sin cambios"
+ }
+}
