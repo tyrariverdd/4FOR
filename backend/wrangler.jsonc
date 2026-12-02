@@ -3,6 +3,8 @@
   "name": "cobranza-preventiva-backend",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
+  // Permite llamar al motor, otro Worker de la misma cuenta, por su dirección workers.dev.
+  "compatibility_flags": ["global_fetch_strictly_public"],
   "observability": { "enabled": true },
   "d1_databases": [
     {

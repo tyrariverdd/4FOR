@@ -6,7 +6,7 @@
   "observability": { "enabled": true },
   // Predicciones precalculadas por el pipeline semanal. Al desplegar, reemplazar por el id que devuelve:
   //   npx wrangler kv namespace create DATOS
-  "kv_namespaces": [{ "binding": "DATOS", "id": "00000000000000000000000000000000" }],
+  "kv_namespaces": [{ "binding": "DATOS", "id": "475b6b71f62340a380ea53b62eab5c58" }],
   "vars": {
     "MODELO_ID": "motor-4for"
   }
