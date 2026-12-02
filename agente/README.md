@@ -48,6 +48,20 @@ Los IDs de modelo cambian: verifica los vigentes con la API de cada proveedor.
 Abre `bandeja_demo.html` con doble clic y arrastra `data\gestiones_por_contrato.json`. Funciona sin internet
 y no envia nada a ningun lado. Incluye filtros, busqueda, copiar mensaje y marcar como gestionada.
 
+## Version TypeScript (para el backend / Cloudflare Workers)
+`agente.ts` es el mismo agente que `agente.py`: mismo catalogo de 8 acciones, mismas instrucciones (misma
+`version_instrucciones`), mismos guardrails y misma salida. Sin dependencias (solo `fetch` y Web Crypto), asi que corre
+en Workers, Node 22+ y Bun. Se comparo contra Python con 844 casos (las alertas reales y 600 aleatorios): 3.377
+comparaciones, 0 diferencias.
+```ts
+import { Agente } from "./agente";
+const agente = new Agente({ env });              // env = bindings del Worker (GEMINI_API_KEY, AGENTE_CADENA...)
+const gestion = await agente.gestionar(alerta);  // alerta = una fila de alertas (objeto)
+```
+- Solo reglas locales (no sale nada a ninguna IA): `AGENTE_CADENA=""`.
+- Pruebas (21, sin internet): `node --experimental-strip-types --test agente.test.ts` (Node 22.6+) o `bun test agente.test.ts`.
+- Si cambias una instruccion o regla, cambiala en `agente.py` **y** en `agente.ts`: la prueba "version de las instrucciones" avisa si quedan distintos.
+
 ## Para el backend
 `api.py` ya trae los endpoints (`pip install fastapi uvicorn`, luego `uvicorn api:app --port 8000`, docs en `/docs`).
 Ejemplo minimo:
