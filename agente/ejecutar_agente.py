@@ -18,7 +18,8 @@ ap.add_argument("--reintentos", type=int, default=3, help="pasadas extra para la
 a = ap.parse_args()
 
 ent = Path(a.entrada)
-df = pd.read_json(ent) if ent.suffix == ".json" else pd.read_parquet(ent)
+df = (pd.read_json(ent) if ent.suffix == ".json"
+      else pd.read_csv(ent) if ent.suffix == ".csv" else pd.read_parquet(ent))
 df = df[df["top20"]] if "top20" in df else df
 filas = [f.to_dict() for _, f in df.sort_values("probabilidad", ascending=False).head(a.top).iterrows()]
 
