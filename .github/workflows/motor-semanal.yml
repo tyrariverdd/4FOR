@@ -1,0 +1,64 @@
+# Corrida semanal del motor: genera la semana, puntúa, vigila la deriva y publica en Workers KV.
+# Es el «servidor» del pipeline: no hay máquina que mantener; GitHub la presta cada lunes.
+# Secretos del repositorio: CLOUDFLARE_API_TOKEN (permiso Workers KV Storage: Edit) y CLOUDFLARE_ACCOUNT_ID.
+# Para pasar a producción con datos de Millennium, el pipeline corre en su infraestructura con fuente api o
+# archivos: los datos reales no pasan por GitHub.
+name: Motor semanal
+
+on:
+  schedule:
+    - cron: "17 11 * * 1" # lunes 06:17 en Lima
+  workflow_dispatch:
+    inputs:
+      fecha_datos:
+        description: "Fecha de los datos AAAA-MM-DD (vacío = domingo más reciente)"
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: motor-semanal
+  cancel-in-progress: false
+
+jobs:
+  semana:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: motor
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: motor/requirements.txt
+      - name: Dependencias
+        run: pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt
+      - name: Pruebas (fuga temporal, contrato con el backend, generador)
+        run: python -m pytest -q tests
+      - name: Corrida de la semana
+        env:
+          FECHA: ${{ inputs.fecha_datos }}
+        run: python -m motor semana ${FECHA:+--fecha-datos "$FECHA"}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: motor/worker/package-lock.json
+      - name: Pruebas del Worker
+        working-directory: motor/worker
+        run: npm ci && npm test
+      - name: Publicar (primero los datos versionados, al final el puntero «actual»)
+        working-directory: motor/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npm run publicar
+      - name: Guardar el monitoreo de la semana
+        uses: actions/upload-artifact@v4
+        with:
+          name: monitoreo-${{ github.run_id }}
+          path: motor/salida/monitoreo.json

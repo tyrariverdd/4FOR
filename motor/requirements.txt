@@ -1,0 +1,15 @@
+# Motor semanal. Versiones fijas: los modelos guardados (joblib) se abren con las mismas versiones con que se entrenaron.
+# torch en CPU: pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt
+numpy==2.5.3
+pandas==3.0.5
+scipy==1.18.1
+scikit-learn==1.9.1
+catboost==1.2.10
+torch==2.15.0
+joblib==1.6.0
+pyarrow==26.0.1
+openpyxl==3.1.5
+pyyaml==6.0.3
+requests==2.34.2
+pytest==9.1.1
+# Opcionales: dvc (etapas con caché), nbclient y nbformat (reentrenamiento con el notebook)

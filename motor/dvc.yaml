@@ -1,0 +1,19 @@
+# Etapas del motor. `dvc repro` corre solo lo que cambió; `python -m motor semana` hace lo mismo sin DVC.
+stages:
+  generar:
+    cmd: python -m motor generar
+    deps: [motor/fuentes.py, motor/sintetico.py, artefactos/calibracion.json]
+    params: [corrida, sintetica, archivos]
+    outs: [salida/datos]
+  puntuar:
+    cmd: python -m motor puntuar
+    deps: [salida/datos, motor/puntuar.py, motor/variables.py, motor/funciones_notebook.py, artefactos/ficha.json,
+           artefactos/modelo_contrato.joblib, artefactos/modelo_cuota.joblib]
+    params: [corrida.pct_alerta]
+    outs: [salida/puntuacion]
+    metrics: [{salida/monitoreo.json: {cache: false}}]
+  publicar:
+    cmd: python -m motor publicar
+    deps: [salida/puntuacion, salida/monitoreo.json, motor/publicar.py, ../backend/scripts/convertir_modelo.py]
+    params: [publicacion]
+    outs: [salida/publicacion]
