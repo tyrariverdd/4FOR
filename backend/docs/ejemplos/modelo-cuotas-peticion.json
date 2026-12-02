@@ -1,0 +1,8 @@
+{
+  "fecha_corte": "2026-06-15",
+  "umbral_dias": 7,
+  "cuotas": [
+    { "id_cuota": "DEMO-001-C1", "id_contrato": "DEMO-001", "fecha_vencimiento": "2026-06-24" },
+    { "id_cuota": "DEMO-002-C1", "id_contrato": "DEMO-002", "fecha_vencimiento": "2026-06-18" }
+  ]
+}

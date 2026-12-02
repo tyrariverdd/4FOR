@@ -1,0 +1,33 @@
+{
+  "modelo_id": "equipo-1",
+  "version": "0.1",
+  "fecha_corte": "2026-06-15",
+  "umbral_dias": 7,
+  "ventana_dias": 14,
+  "datos_hasta": "2026-06-15",
+  "predicciones": [
+    {
+      "id_contrato": "DEMO-001",
+      "probabilidad": 0.64,
+      "confianza": "alta",
+      "dias_con_senal": 13,
+      "evidencias": [{ "senal": "dias_trabajados_7d", "valor": 3, "habitual": 6, "unidad": "dias" }],
+      "indicadores": {
+        "dias_observados": 14,
+        "dias_sin_movimiento": 0,
+        "uso_relativo": 0.55,
+        "pagos_a_tiempo": 3,
+        "pagos_evaluados": 5,
+        "variacion_dias_pago": 1.5
+      }
+    },
+    {
+      "id_contrato": "DEMO-002",
+      "probabilidad": 0.12,
+      "confianza": "baja",
+      "dias_con_senal": null,
+      "motivo": "sin_alerta",
+      "evidencias": []
+    }
+  ]
+}

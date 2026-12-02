@@ -1,0 +1,6 @@
+{
+  "fecha_corte": "2026-06-15",
+  "umbral_dias": 7,
+  "ventana_dias": 14,
+  "contratos": ["DEMO-001", "DEMO-002"]
+}

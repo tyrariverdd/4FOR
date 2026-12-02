@@ -1,0 +1,21 @@
+{
+  "version": "VERSION-DEL-MODELO",
+  "modelo_id": "pipeline",
+  "modelo_usa_gps": true,
+  "umbral_dias": 7,
+  "ventana_dias": 14,
+  "contrato": {
+    "features": "features_contrato.parquet",
+    "predicciones": "predicciones_contrato.csv",
+    "fecha_corte": "AAAA-MM-DD",
+    "col_contrato": "id_contrato"
+  },
+  "cuota": {
+    "features": "features_cuota.parquet",
+    "predicciones": "predicciones_cuota.csv",
+    "fecha_corte": "AAAA-MM-DD",
+    "col_contrato": "id_contrato",
+    "col_cuota": "n_cuota",
+    "col_fecha": "fecha_vencimiento"
+  }
+}
