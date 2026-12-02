@@ -15,11 +15,21 @@ para el gestor. Siempre requiere revision humana; nunca propone sanciones.
 ```powershell
 pip install requests pandas pyarrow
 copy .env.example .env        # pega tus claves; guarda como ".env", no ".env.txt"
-python test_agente.py         # 10 pruebas, sin internet
+python test_agente.py         # pruebas, sin internet
+python evaluar_agente.py      # examen: 20 casos + 3 trampas de seguridad, nota minima 90 %
 python ejecutar_agente.py --entrada ..\data\alertas.parquet --top 40
 ```
 Salida: `data\gestiones.json` y `data\gestiones.csv` (confidenciales: no se versionan).
 Entregable 1 (por contrato): `--entrada ..\data\alertas_contrato.parquet`. Entregable 2 (por cuota): `alertas.parquet`.
+
+## Examen y trazas (calidad comprobable)
+- `python evaluar_agente.py` toma un examen al agente: 20 casos con accion esperada por perfil, mas 3 trampas
+  (orden escondida en un dato, jailbreak directo y accion sin permiso). Aprueba con 90 %; sin internet evalua
+  las reglas locales y todos los guardrails, y con `--con-ia` pasa los casos por los modelos reales.
+- Si alguien rompe un guardrail, el examen reprueba (se comprobo rompiendolos a proposito).
+- Cada gestion incluye `version_instrucciones` (hash del prompt) y `modelo_usado`, para saber con que version se genero.
+- Trazas opcionales: `AGENTE_TRAZAS=data\trazas.jsonl` guarda por gestion modelo, intentos, latencia y tokens (solo alias).
+- Las senales son datos, no ordenes: cualquier texto que parezca una instruccion se descarta antes de llegar al modelo.
 
 ## Claves (nunca en el repo)
 Gemini (aistudio.google.com) y Groq (console.groq.com) son gratis. Con una sola clave ya funciona.
