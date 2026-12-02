@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bandeja de gestiones de cobranza</title>
+<style>
+  :root{
+    --bg:#f5f6f8; --panel:#ffffff; --ink:#14213d; --muted:#5b6578; --line:#e3e6ec;
+    --brand:#0b63b6; --brand-soft:#e6f0fb;
+    --alta:#b42318; --alta-bg:#fdecea; --media:#9a5b00; --media-bg:#fff3dc; --baja:#2f6b3a; --baja-bg:#e8f5ea;
+    --shadow:0 1px 2px rgba(20,33,61,.06),0 4px 14px rgba(20,33,61,.05);
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#0f1420; --panel:#171e2e; --ink:#e8ecf4; --muted:#9aa5ba; --line:#263049;
+      --brand:#5ea8f0; --brand-soft:#16283f; --alta:#ff8c82; --alta-bg:#3a1a1a; --media:#f0b45a; --media-bg:#38290f;
+      --baja:#7ccf8a; --baja-bg:#16301c; --shadow:none; }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  .wrap{max-width:1080px;margin:0 auto;padding:20px 16px 56px}
+  header{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;justify-content:space-between;margin-bottom:16px}
+  h1{font-size:22px;margin:0;letter-spacing:-.01em}
+  .sub{color:var(--muted);font-size:13px;margin-top:2px}
+  .banner{display:flex;gap:10px;align-items:center;background:var(--brand-soft);border:1px solid var(--line);
+    border-radius:10px;padding:10px 14px;font-size:13px;color:var(--ink);margin-bottom:16px}
+  .banner b{color:var(--brand)}
+  .drop{border:2px dashed var(--line);background:var(--panel);border-radius:14px;padding:34px 20px;text-align:center;
+    box-shadow:var(--shadow)}
+  .drop.over{border-color:var(--brand);background:var(--brand-soft)}
+  .drop h2{margin:0 0 6px;font-size:18px}
+  .drop p{margin:0 0 16px;color:var(--muted)}
+  button,.btn{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--panel);color:var(--ink);
+    padding:8px 14px;border-radius:8px}
+  button:hover{border-color:var(--brand)}
+  button.primary{background:var(--brand);color:#fff;border-color:var(--brand)}
+  button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+  .kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;box-shadow:var(--shadow)}
+  .kpi .n{font-size:26px;font-weight:650;letter-spacing:-.02em;line-height:1.1}
+  .kpi .l{color:var(--muted);font-size:12px;margin-top:2px}
+  .bars{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:14px;box-shadow:var(--shadow)}
+  .bars h3{margin:0 0 8px;font-size:13px;color:var(--muted);font-weight:600}
+  .brow{display:grid;grid-template-columns:190px 1fr 34px;gap:10px;align-items:center;font-size:13px;margin:4px 0}
+  .btrack{height:8px;background:var(--line);border-radius:99px;overflow:hidden}
+  .bfill{height:100%;background:var(--brand);border-radius:99px}
+  .tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+  .tools input,.tools select{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink)}
+  .tools input{flex:1;min-width:180px}
+  .count{color:var(--muted);font-size:13px;align-self:center;margin-left:auto}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:10px;box-shadow:var(--shadow)}
+  .card.done{opacity:.55}
+  .top{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
+  .id{font-weight:650;font-size:16px}
+  .chip{font-size:12px;padding:2px 9px;border-radius:99px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+  .chip.alta{background:var(--alta-bg);color:var(--alta);border-color:transparent;font-weight:600}
+  .chip.media{background:var(--media-bg);color:var(--media);border-color:transparent;font-weight:600}
+  .chip.baja{background:var(--baja-bg);color:var(--baja);border-color:transparent;font-weight:600}
+  .prob{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+  .prob .btrack{width:90px}
+  .prob b{color:var(--ink);font-variant-numeric:tabular-nums}
+  .accion{font-weight:600;color:var(--brand);margin:2px 0}
+  .motivo{margin:4px 0 8px}
+  .msg{background:var(--bg);border-left:3px solid var(--brand);border-radius:6px;padding:8px 12px;font-size:14px;margin:8px 0}
+  .msg small{display:block;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04em;margin-bottom:2px}
+  .foot{display:flex;flex-wrap:wrap;gap:12px;align-items:center;font-size:12px;color:var(--muted)}
+  .foot label{display:flex;gap:6px;align-items:center;cursor:pointer}
+  details{margin-top:6px;font-size:13px;color:var(--muted)}
+  summary{cursor:pointer}
+  ul.sen{margin:6px 0 0;padding-left:18px}
+  .empty{text-align:center;color:var(--muted);padding:30px}
+  .hidden{display:none}
+  @media (max-width:560px){ .brow{grid-template-columns:120px 1fr 28px} .prob{margin-left:0;width:100%} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Bandeja de gestiones de cobranza</h1>
+      <div class="sub">Contratos con alta probabilidad de 7+ días de atraso · motivo, acción y mensaje sugerido</div>
+    </div>
+    <button id="btnOtro" class="hidden">Cargar otro archivo</button>
+  </header>
+
+  <div class="banner" role="note"><span>🔒</span>
+    <span><b>Todo es local.</b> Esta página no envía nada a internet: lee el archivo que tú arrastras.
+    Cada gestión <b>requiere revisión de una persona</b>; ninguna sanción se aplica automáticamente.</span></div>
+
+  <section id="drop" class="drop" aria-label="Cargar gestiones">
+    <h2>Arrastra aquí tu <code>gestiones_por_contrato.json</code></h2>
+    <p>Está en la carpeta <code>data</code> del agente.</p>
+    <input id="file" type="file" accept=".json,application/json" class="hidden">
+    <button class="primary" id="btnFile">Elegir archivo</button>
+    <button id="btnDemo">Ver con datos de ejemplo</button>
+  </section>
+
+  <main id="app" class="hidden">
+    <div class="kpis" id="kpis"></div>
+    <div class="bars" id="bars"></div>
+    <div class="tools">
+      <input id="q" type="search" placeholder="Buscar contrato (ej. CLI49023)" aria-label="Buscar contrato">
+      <select id="fPri" aria-label="Prioridad"><option value="">Toda prioridad</option><option>alta</option><option>media</option><option>baja</option></select>
+      <select id="fAcc" aria-label="Acción"><option value="">Toda acción</option></select>
+      <select id="fEst" aria-label="Estado"><option value="">Todas</option><option value="pend">Pendientes</option><option value="hecha">Gestionadas</option></select>
+      <span class="count" id="count"></span>
+    </div>
+    <div id="list"></div>
+  </main>
+</div>
+
+<script>
+const ETIQ = {
+  RECORDATORIO_PREVIO:"Recordatorio previo", PROPONER_FECHA_PAGO:"Proponer fecha de pago",
+  LLAMADA_ACOMPANAMIENTO:"Llamada de acompañamiento", FRACCIONAR_CUOTA:"Fraccionar la cuota",
+  VERIFICAR_EQUIPO_GPS:"Verificar el rastreador", REVISION_TALLER:"Revisión / taller aliado",
+  REVISAR_PLAN:"Revisar el plan", SEGUIMIENTO_ESTANDAR:"Seguimiento estándar"
+};
+const DEMO = [
+ {id_contrato:"CLI-DEMO-1",n_cuota:12,probabilidad:0.81,prioridad:"alta",perfil:"Uso en caida",urgencia:"alta",accion_codigo:"REVISION_TALLER",
+  motivo:"Sus km por día cayeron 58 % frente a la semana anterior y 2 de sus últimas 4 cuotas tuvieron 7+ días de atraso.",
+  mensaje_sugerido:"Hola, queremos saber cómo te va esta semana. Si tuviste algún inconveniente con el vehículo, conversemos para apoyarte.",
+  senales_clave:["Recorre en promedio 62 km por día con señal.","Sus km por día cambiaron -58 % frente a la semana anterior."],modelo_usado:"gemini:gemini-3.5-flash-lite"},
+ {id_contrato:"CLI-DEMO-2",n_cuota:7,probabilidad:0.74,prioridad:"alta",perfil:"Sin senal prolongada",urgencia:"alta",accion_codigo:"VERIFICAR_EQUIPO_GPS",
+  motivo:"El rastreador registró 2 desconexiones y 1 corte de energía; primero conviene verificar el equipo antes de contactar.",
+  mensaje_sugerido:"Hola, notamos que el rastreador de tu vehículo no está reportando bien. ¿Podemos ayudarte a revisarlo?",
+  senales_clave:["Se registraron 2 evento(s) de desconexión del rastreador."],modelo_usado:"groq:openai/gpt-oss-120b"},
+ {id_contrato:"CLI-DEMO-3",n_cuota:30,probabilidad:0.52,prioridad:"media",perfil:"Historial de atrasos",urgencia:"media",accion_codigo:"PROPONER_FECHA_PAGO",
+  motivo:"Maneja con normalidad, pero 3 de sus últimas 4 cuotas se pagaron con 7+ días de atraso.",
+  mensaje_sugerido:"Hola, tu cuota vence pronto. Si te conviene, podemos ajustar la fecha de pago a un día mejor para ti.",
+  senales_clave:["Historial: 3 de las ultimas 4 cuotas con 7+ dias de atraso"],modelo_usado:"gemini:gemini-3.5-flash-lite"}
+];
+let datos=[], hechas=new Set();
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const key=g=>g.id_contrato+"|"+(g.n_cuota??"");
+function leerHechas(){ try{ hechas=new Set(JSON.parse(localStorage.getItem("hechas_cobranza")||"[]")); }catch(e){ hechas=new Set(); } }
+function guardarHechas(){ try{ localStorage.setItem("hechas_cobranza",JSON.stringify([...hechas])); }catch(e){} }
+function pri(g){ return g.prioridad||g.urgencia||"media"; }
+
+function cargar(lista){
+  if(!Array.isArray(lista)||!lista.length||!lista[0].accion_codigo){ alert("Este archivo no parece un gestiones.json del agente."); return; }
+  datos=[...lista].sort((a,b)=>(b.probabilidad||0)-(a.probabilidad||0));
+  leerHechas();
+  $("#drop").classList.add("hidden"); $("#app").classList.remove("hidden"); $("#btnOtro").classList.remove("hidden");
+  const acc=[...new Set(datos.map(d=>d.accion_codigo))].sort();
+  $("#fAcc").innerHTML='<option value="">Toda acción</option>'+acc.map(a=>`<option value="${esc(a)}">${esc(ETIQ[a]||a)}</option>`).join("");
+  resumen(); pintar();
+}
+function resumen(){
+  const n=datos.length, alta=datos.filter(d=>pri(d)==="alta").length;
+  const ia=datos.filter(d=>d.modelo_usado&&d.modelo_usado!=="reglas_locales").length;
+  const prom=datos.reduce((s,d)=>s+(d.probabilidad||0),0)/n;
+  $("#kpis").innerHTML=[[n,"alertas a gestionar"],[alta,"prioridad alta"],[(prom*100).toFixed(0)+" %","probabilidad media"],[Math.round(ia/n*100)+" %","redactadas por IA"]]
+    .map(([a,b])=>`<div class="kpi"><div class="n">${a}</div><div class="l">${b}</div></div>`).join("");
+  const c={}; datos.forEach(d=>c[d.accion_codigo]=(c[d.accion_codigo]||0)+1);
+  const max=Math.max(...Object.values(c));
+  $("#bars").innerHTML="<h3>Acciones recomendadas</h3>"+Object.entries(c).sort((a,b)=>b[1]-a[1])
+    .map(([k,v])=>`<div class="brow"><span>${esc(ETIQ[k]||k)}</span><div class="btrack"><div class="bfill" style="width:${v/max*100}%"></div></div><b>${v}</b></div>`).join("");
+}
+function pintar(){
+  const q=$("#q").value.trim().toLowerCase(), fp=$("#fPri").value, fa=$("#fAcc").value, fe=$("#fEst").value;
+  const lista=datos.filter(d=>(!q||String(d.id_contrato).toLowerCase().includes(q))&&(!fp||pri(d)===fp)&&(!fa||d.accion_codigo===fa)
+    &&(!fe||(fe==="hecha")===hechas.has(key(d))));
+  $("#count").textContent=lista.length+" de "+datos.length;
+  $("#list").innerHTML=lista.length?lista.map((d,i)=>{
+    const p=Math.round((d.probabilidad||0)*100), k=key(d), h=hechas.has(k);
+    const sen=(d.senales_clave||[]).map(s=>`<li>${esc(s)}</li>`).join("");
+    return `<article class="card ${h?"done":""}">
+      <div class="top"><span class="id">${esc(d.id_contrato)}</span>${d.n_cuota!=null?`<span class="chip">cuota ${esc(d.n_cuota)}</span>`:""}
+        ${d.fecha_vencimiento?`<span class="chip">vence ${esc(String(d.fecha_vencimiento).split("-").reverse().join("/"))}</span>`:(d.en_evaluacion===false?`<span class="chip" title="Contrato ya en mora al corte: fuera de la evaluación del reto">ya en mora</span>`:"")}
+        <span class="chip ${pri(d)}">${esc(pri(d))}</span><span class="chip">${esc(d.perfil||"")}</span>
+        <span class="prob">probabilidad de atraso <span class="btrack"><span class="bfill" style="display:block;width:${p}%;background:var(--alta)"></span></span><b>${p} %</b></span></div>
+      <div class="accion">${esc(ETIQ[d.accion_codigo]||d.accion_codigo)}</div>
+      <div class="motivo">${esc(d.motivo)}</div>
+      <div class="msg"><small>Mensaje sugerido (el gestor lo revisa antes de enviar)</small>${esc(d.mensaje_sugerido)}</div>
+      <div class="foot"><button data-copy="${i}">Copiar mensaje</button>
+        <label><input type="checkbox" data-hecha="${esc(k)}" ${h?"checked":""}> Gestionada</label>
+        <span>👤 requiere revisión humana</span><span>Modelo: ${esc(d.modelo_usado||"")}</span></div>
+      ${sen?`<details><summary>Señales usadas</summary><ul class="sen">${sen}</ul></details>`:""}
+    </article>`;}).join(""):'<div class="empty">Ninguna gestión coincide con el filtro.</div>';
+  window._vista=lista;
+}
+$("#list").addEventListener("click",e=>{
+  const b=e.target.closest("[data-copy]");
+  if(b){ const t=window._vista[+b.dataset.copy].mensaje_sugerido;
+    (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>{b.textContent="¡Copiado!"},()=>{
+      const ta=document.createElement("textarea");ta.value=t;document.body.appendChild(ta);ta.select();try{document.execCommand("copy");b.textContent="¡Copiado!"}catch(_){b.textContent="Copia manual"}ta.remove();});
+    setTimeout(()=>b.textContent="Copiar mensaje",1500); }
+});
+$("#list").addEventListener("change",e=>{
+  const c=e.target.closest("[data-hecha]"); if(!c) return;
+  c.checked?hechas.add(c.dataset.hecha):hechas.delete(c.dataset.hecha); guardarHechas(); pintar();
+});
+["#q","#fPri","#fAcc","#fEst"].forEach(s=>$(s).addEventListener("input",pintar));
+$("#btnFile").onclick=()=>$("#file").click();
+$("#btnDemo").onclick=()=>cargar(DEMO);
+$("#btnOtro").onclick=()=>{ $("#app").classList.add("hidden"); $("#btnOtro").classList.add("hidden"); $("#drop").classList.remove("hidden"); };
+function leerArchivo(f){ if(!f) return; const r=new FileReader();
+  r.onload=()=>{ try{ cargar(JSON.parse(r.result)); }catch(e){ alert("No pude leer ese archivo como JSON."); } }; r.readAsText(f,"utf-8"); }
+$("#file").onchange=e=>leerArchivo(e.target.files[0]);
+const dz=$("#drop");
+["dragenter","dragover"].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.add("over")}));
+["dragleave","drop"].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove("over")}));
+dz.addEventListener("drop",e=>leerArchivo(e.dataTransfer.files[0]));
+</script>
+</body>
+</html>

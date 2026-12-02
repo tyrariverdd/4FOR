@@ -1,0 +1,49 @@
+# Agente de gestion de cobranzas
+
+Toma cada alerta del modelo (`alertas.parquet`) y devuelve **motivo + accion de cobranza + mensaje sugerido**
+para el gestor. Siempre requiere revision humana; nunca propone sanciones.
+
+## Como funciona
+1. Las senales (km, cambio de km, eventos del rastreador, historial de pagos) llegan ya calculadas; el LLM no calcula.
+2. Perfil honesto: "Sin senal prolongada" solo con eventos reales de desconexion. Si casi no hay GPS,
+   el perfil es "Sin GPS suficiente" y la accion se decide con el historial de pagos.
+3. Cadena de modelos con fallback: Gemini -> Groq -> DeepSeek -> reglas locales (nunca se cae).
+4. Guardrails: accion solo del catalogo, sin lenguaje de sancion, coherente con el perfil.
+5. Privacidad: al LLM solo viajan un alias (hash) y frases agregadas, nunca ids ni codigos de unidad.
+
+## Uso (PowerShell, dentro de esta carpeta)
+```powershell
+pip install requests pandas pyarrow
+copy .env.example .env        # pega tus claves; guarda como ".env", no ".env.txt"
+python test_agente.py         # 10 pruebas, sin internet
+python ejecutar_agente.py --entrada ..\data\alertas.parquet --top 40
+```
+Salida: `data\gestiones.json` y `data\gestiones.csv` (confidenciales: no se versionan).
+Entregable 1 (por contrato): `--entrada ..\data\alertas_contrato.parquet`. Entregable 2 (por cuota): `alertas.parquet`.
+
+## Claves (nunca en el repo)
+Gemini (aistudio.google.com) y Groq (console.groq.com) son gratis. Con una sola clave ya funciona.
+Variables: `GEMINI_API_KEY`, `GROQ_API_KEY`, `DEEPSEEK_API_KEY`; orden en `AGENTE_CADENA`.
+Los IDs de modelo cambian: verifica los vigentes con la API de cada proveedor.
+
+## Limites conocidos
+- Solo ~6% de las alertas tienen km de GPS; el resto se apoya en el historial de pagos.
+- Las dos cuotas de un cliente pueden recibir acciones distintas (es una sugerencia, decide el gestor).
+- Antes de usar una API de LLM con datos del reto, confirmar con los organizadores que esta permitido.
+
+## Ver el resultado (demo)
+Abre `bandeja_demo.html` con doble clic y arrastra `data\gestiones_por_contrato.json`. Funciona sin internet
+y no envia nada a ningun lado. Incluye filtros, busqueda, copiar mensaje y marcar como gestionada.
+
+## Para el backend
+`api.py` ya trae los endpoints (`pip install fastapi uvicorn`, luego `uvicorn api:app --port 8000`, docs en `/docs`).
+Ejemplo minimo:
+```python
+from fastapi import FastAPI
+from agente import Agente
+app, ag = FastAPI(), Agente()
+
+@app.post("/gestion")
+def gestion(alerta: dict):
+    return ag.gestionar(alerta)
+```
