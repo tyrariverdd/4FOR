@@ -101,7 +101,7 @@ export const Limites = z
     uso_relativo_minimo: z.number().min(0).max(5),
     puntualidad_buena: z.number().min(0).max(1),
     pagos_minimos_historial: z.int().min(1).max(60),
-    variacion_dias_pago_maxima: z.number().min(0).max(60),
+    variacion_dias_pago_maxima: z.number().min(0).max(60).describe("Desde este valor, los pagos se consideran irregulares"),
     recordatorios_antes_de_cambio_fecha: z.int().min(0).max(10),
     dias_entre_mensajes: z.int().min(0).max(90).describe("0 desactiva la espera entre mensajes"),
   })

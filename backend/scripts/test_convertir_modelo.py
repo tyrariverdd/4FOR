@@ -572,8 +572,8 @@ class PerfilNotebook(Base):
     def test_cuota_valores_nulos_y_acotados(self):
         filas = [
             fila_cuota("ctr-a", 1, "2026-06-20", gps_dias=5.0, gps_dias_con_senal=9.0, gps_km_dia=NAN, antiguedad_cuotas=NAN),
-            fila_cuota("ctr-a", 2, "2026-07-20", gps_dias=5.0, gps_dias_con_senal=-2.0, pct_atraso_1_hist=NAN, atraso_actual=NAN, n_cuotas_abiertas=0.0, racha_puntual=0.0),
-            fila_cuota("ctr-b", 1, "2026-06-18", antiguedad_cuotas=2.0, pct_atraso_1_hist=1.0),
+            fila_cuota("ctr-a", 2, "2026-07-20", gps_dias=5.0, gps_dias_con_senal=-2.0, pct_atraso_u_hist=NAN, atraso_actual=NAN, n_cuotas_abiertas=0.0, racha_puntual=0.0),
+            fila_cuota("ctr-b", 1, "2026-06-18", antiguedad_cuotas=2.0, pct_atraso_u_hist=1.0),
         ]
         sin_columnas = {k: v for k, v in fila_cuota("ctr-c", 1, "2026-06-25").items() if not k.startswith("gps_")}
         r = self.cuota(filas + [sin_columnas], PREDS_NB + [("ctr-c", 1, "2026-06-25", 0.2)])

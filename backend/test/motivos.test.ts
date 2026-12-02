@@ -79,9 +79,9 @@ describe("clasificar", () => {
     expect(clasificar(con({ uso_relativo: 0.8 }), 14, 0, REGLAS)).toBe("sin_alerta");
     expect(clasificar(con({ uso_relativo: 0.79 }), 14, 0, REGLAS)).toBe("menos_trabajo");
   });
-  it("pagos_irregulares solo por encima de la variación máxima", () => {
-    expect(clasificar(con({ variacion_dias_pago: 4 }), 14, 0, REGLAS)).toBe("sin_alerta");
-    expect(clasificar(con({ variacion_dias_pago: 4.1 }), 14, 0, REGLAS)).toBe("pagos_irregulares");
+  it("pagos_irregulares desde la variación máxima", () => {
+    expect(clasificar(con({ variacion_dias_pago: 3.9 }), 14, 0, REGLAS)).toBe("sin_alerta");
+    expect(clasificar(con({ variacion_dias_pago: 4 }), 14, 0, REGLAS)).toBe("pagos_irregulares");
   });
   it("trabaja_pero_se_atrasa por atraso o por historial malo, no por historial desconocido", () => {
     expect(clasificar(tranquilo, 14, 1, REGLAS)).toBe("trabaja_pero_se_atrasa");
@@ -150,7 +150,7 @@ describe("accionesPermitidas", () => {
   });
   it.each([
     ["historial bueno aunque haya atraso", { historial: "bueno", dias_atraso: 5 }, ["revision_tecnica"]],
-    ["sin atraso", { historial: "malo", dias_atraso: 0 }, ["revision_tecnica"]],
+    ["sin atraso y sin buen historial: recordatorio", { historial: "malo", dias_atraso: 0 }, ["recordatorio"]],
     ["atraso poco (1)", { dias_atraso: 1 }, ["recordatorio"]],
     ["atraso poco (límite)", { historial: "malo", dias_atraso: 3 }, ["recordatorio"]],
     ["atraso mayor al límite", { dias_atraso: 4 }, ["asignar_gestor"]],

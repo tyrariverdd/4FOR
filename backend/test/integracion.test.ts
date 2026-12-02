@@ -412,7 +412,7 @@ describe("migración 0005", () => {
     expect((await uno<{ n: number }>("SELECT count(*) AS n FROM predicciones")).n).toBe(1);
     expect((await uno<{ n: number }>("SELECT count(*) AS n FROM cuotas WHERE activo = 1")).n).toBe(75);
     expect((await uno<{ n: number }>("SELECT count(*) AS n FROM contratos WHERE activo = 1")).n).toBe(51);
-    expect(await uno<{ n: number }>("SELECT count(*) AS n FROM d1_migrations")).toEqual({ n: 6 });
+    expect(await uno<{ n: number }>("SELECT count(*) AS n FROM d1_migrations")).toEqual({ n: 7 });
     await expect(aplicar("UPDATE contratos SET activo = 2 WHERE id_contrato = 'DEMO-901'")).rejects.toThrow();
     await expect(aplicar("UPDATE cuotas SET activo = NULL")).rejects.toThrow();
     // Lo anterior sigue funcionando.

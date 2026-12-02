@@ -360,8 +360,9 @@ def derivar_notebook(r: dict, corte: date, venc, usa_gps: bool, gps_hasta) -> di
 
     pagos_evaluados = None if r["antiguedad_cuotas"] is None else max(0, min(4, int(r["antiguedad_cuotas"])))
     pagos_a_tiempo = None
-    if pagos_evaluados is not None and r["pct_atraso_1_hist"] is not None:
-        puntual = 1 - min(1.0, max(0.0, r["pct_atraso_1_hist"]))
+    # Protocolo de cobranza: buen pagador = como mucho 25 % de cuotas con atraso grave (pct_atraso_u_hist).
+    if pagos_evaluados is not None and r.get("pct_atraso_u_hist") is not None:
+        puntual = 1 - min(1.0, max(0.0, r["pct_atraso_u_hist"]))
         pagos_a_tiempo = min(pagos_evaluados, max(0, int(math.floor(pagos_evaluados * puntual + 0.5))))
 
     evidencias = []

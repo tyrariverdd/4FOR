@@ -78,14 +78,14 @@ La última corrida publicada se lleva **por nivel**: publicar cuotas no reemplaz
 Se revisa en este orden y gana la primera regla que se cumple:
 
 1. **Atraso grande** (7 días o más): `atraso_grande`.
-2. **Señal poco confiable**: `sin_senal`. La falta de señal no se interpreta como inactividad, así que no se evalúan uso ni movimiento.
-3. **Varios días seguidos sin moverse**: `unidad_detenida`.
-4. **Uso menor al habitual**: `menos_trabajo`.
-5. **Pagos en días muy variables**: `pagos_irregulares`.
+2. **Falla de señal** (señal menos de la mitad del tiempo): `sin_senal`. La falta de señal no se interpreta como inactividad, así que no se evalúan uso ni movimiento.
+3. **Vehículo detenido** (la mayoría de la semana con menos de 5 km al día): `unidad_detenida`.
+4. **Km bajos** (menos del 60 % de su uso previo): `menos_trabajo`.
+5. **Fechas de pago inestables** (variación del atraso de 5 días o más): `pagos_irregulares`.
 6. **Atraso o historial de pagos malo**: `trabaja_pero_se_atrasa`.
 7. **Ninguna de las anteriores**: `sin_alerta`.
 
-Un dato ausente nunca activa su regla. Si un caso queda en alerta sin una causa clara, se marca `riesgo_por_revisar` para revisión humana. Los umbrales están en `GET /api/v1/reglas` y se pueden cambiar sin tocar el código.
+Un dato ausente nunca activa su regla. Si un caso queda en alerta sin una causa clara, se marca `riesgo_por_revisar` para revisión humana. Los umbrales siguen el protocolo de cobranza del equipo de datos (`motor/artefactos/ficha.json`); están en `GET /api/v1/reglas` y se pueden cambiar sin tocar el código. Buen pagador: como mucho 25 % de cuotas con atraso grave.
 
 ## Cómo se elige la acción
 
@@ -94,7 +94,7 @@ Un dato ausente nunca activa su regla. Si un caso queda en alerta sin una causa 
 | Trabaja normal, pero se atrasa | Recordatorio; si continúa, proponer otra fecha |
 | Trabaja menos | Evaluar pagos fraccionados |
 | Vehículo detenido | Consultar si hay avería; luego, evaluar una pausa |
-| Sin señal | Revisión técnica; el contacto depende del historial de pagos |
+| Falla de señal | Buen pagador: solo revisión técnica, sin contacto. Si no: recordatorio, o gestor con atraso grande |
 | Pagos irregulares | Revisión humana |
 | Atraso grande | Gestor asignado |
 
