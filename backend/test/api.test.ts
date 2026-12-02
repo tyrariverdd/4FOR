@@ -546,28 +546,28 @@ describe("predicción por cuota", () => {
 describe("migraciones 0003 y 0004", () => {
   it("conserva el umbral, el porcentaje y los demás valores de las reglas vigentes", async () => {
     await limpiarBase();
-    await applyD1Migrations(env.DB, migraciones().filter((m) => !["0003", "0004", "0005", "0006"].some((n) => m.name.includes(n))));
+    await applyD1Migrations(env.DB, migraciones().filter((m) => !["0003", "0004", "0005", "0006", "0007"].some((n) => m.name.includes(n))));
     const v1 = JSON.parse((await env.DB.prepare("SELECT contenido FROM reglas WHERE version = 1").first<{ contenido: string }>())!.contenido);
     expect(v1.limites).toBeUndefined();
     const modificadas = { ...v1, umbral_dias: 5, ventana_dias: 10, porcentaje_alerta: 12.5, base_alerta: "elegibles", productos_excluidos: ["B"], max_caracteres_mensaje: 200, textos_prohibidos: ["algo"] };
     await env.DB.prepare("INSERT INTO reglas (version, contenido, nota, usuario, creada_en) VALUES (2, ?1, 'ajuste', 'otra-persona', '2026-06-16T00:00:00.000Z')").bind(JSON.stringify(modificadas)).run();
     await applyD1Migrations(env.DB, migraciones());
     const { version, reglas } = await leer(await pedir("/v1/reglas"));
-    expect(version).toBe(5);
+    expect(version).toBe(6);
     expect(reglas).toMatchObject({
       umbral_dias: 5, ventana_dias: 10, porcentaje_alerta: 12.5, base_alerta: "elegibles", productos_excluidos: ["B"], max_caracteres_mensaje: 200,
-      limites: { atraso_poco_dias: 3, atraso_grande_dias: 7, dias_entre_mensajes: 7, recordatorios_antes_de_cambio_fecha: 1, puntualidad_buena: 0.75, uso_relativo_minimo: 0.7, cobertura_senal_minima: 0.6 },
+      limites: { atraso_poco_dias: 6, atraso_grande_dias: 7, dias_entre_mensajes: 7, recordatorios_antes_de_cambio_fecha: 1, puntualidad_buena: 0.75, uso_relativo_minimo: 0.6, cobertura_senal_minima: 0.5, variacion_dias_pago_maxima: 5, dias_sin_movimiento: 4 },
       acciones_por_motivo: { atraso_grande: ["asignar_gestor"], unidad_detenida: ["evaluar_pausa", "consultar_averia"], sin_alerta: ["no_contactar"] },
     });
     expect(Object.keys(reglas.acciones_por_motivo)).toHaveLength(9);
-    expect((await env.DB.prepare("SELECT usuario FROM reglas WHERE version >= 3 ORDER BY version").all<{ usuario: string }>()).results.map((r) => r.usuario)).toEqual(["sistema", "sistema", "sistema"]);
+    expect((await env.DB.prepare("SELECT usuario FROM reglas WHERE version >= 3 ORDER BY version").all<{ usuario: string }>()).results.map((r) => r.usuario)).toEqual(["sistema", "sistema", "sistema", "sistema"]);
     expect((await env.DB.prepare("SELECT count(*) AS n FROM cuotas").first<{ n: number }>())!.n).toBe(75);
-    expect(await leer(await correr())).toMatchObject({ reglas_version: 5, nivel: "contrato", desactualizada: false });
+    expect(await leer(await correr())).toMatchObject({ reglas_version: 6, nivel: "contrato", desactualizada: false });
   });
   it("las reglas iniciales cumplen el esquema y las cuotas ficticias son las esperadas", async () => {
     const { version, reglas } = await leer(await pedir("/v1/reglas"));
-    expect(version).toBe(4);
-    expect(reglas.limites).toMatchObject({ uso_relativo_minimo: 0.7, cobertura_senal_minima: 0.6, puntualidad_buena: 0.75 });
+    expect(version).toBe(5);
+    expect(reglas.limites).toMatchObject({ uso_relativo_minimo: 0.6, cobertura_senal_minima: 0.5, puntualidad_buena: 0.75, variacion_dias_pago_maxima: 5 });
     expect(reglas.limites.atraso_poco_dias).toBeLessThan(reglas.limites.atraso_grande_dias);
     const q = await cuotas();
     expect(q.filter((x) => x.id_cuota.endsWith("-C2"))).toHaveLength(25);
@@ -576,7 +576,7 @@ describe("migraciones 0003 y 0004", () => {
   });
   it("0004 actualiza una base ya poblada sin romper claves foráneas ni perder filas", async () => {
     await limpiarBase();
-    await applyD1Migrations(env.DB, migraciones().filter((m) => !["0004", "0005", "0006"].some((n) => m.name.includes(n))));
+    await applyD1Migrations(env.DB, migraciones().filter((m) => !["0004", "0005", "0006", "0007"].some((n) => m.name.includes(n))));
     const aplicar = (sql: string, ...v: unknown[]) => env.DB.prepare(sql).bind(...v).run();
     await aplicar("INSERT INTO cuotas (id_cuota, id_contrato, fecha_vencimiento, estado) VALUES ('DEMO-001-XA', 'DEMO-001', '2026-06-30', 'pendiente'), ('DEMO-001-XB', 'DEMO-001', '2026-06-20', 'pagada')");
     await aplicar("INSERT INTO corridas (id, nivel, fecha_corte, reglas_version, origen, estado, total, creada_en, publicada_en) VALUES ('c1', 'contrato', '2026-06-15', 2, 'mock', 'publicada', 1, '2026-06-15T00:00:00.000Z', '2026-06-15T00:00:00.000Z'), ('c2', 'cuota', '2026-06-15', 2, 'mock', 'publicada', 1, '2026-06-15T00:00:00.000Z', '2026-06-15T00:00:00.000Z')");
@@ -602,7 +602,7 @@ describe("migraciones 0003 y 0004", () => {
     await expect(aplicar("INSERT INTO cuotas (id_cuota, id_contrato, n_cuota, fecha_vencimiento, estado) VALUES ('DEMO-X', 'DEMO-NO-EXISTE', 1, '2026-06-30', 'pendiente')")).rejects.toThrow();
     await expect(aplicar("INSERT INTO cuotas (id_cuota, id_contrato, n_cuota, fecha_vencimiento, estado) VALUES ('DEMO-X', 'DEMO-001', 1, '2026-06-30', 'pendiente')")).rejects.toThrow();
     const v = (await env.DB.prepare("SELECT version, usuario FROM reglas ORDER BY version").all<{ version: number; usuario: string }>()).results;
-    expect(v.map((r) => r.version)).toEqual([1, 2, 3, 4]);
+    expect(v.map((r) => r.version)).toEqual([1, 2, 3, 4, 5]);
     expect(v[2]!.usuario).toBe("sistema");
     // Sigue funcionando de punta a punta.
     expect((await pedir("/v1/contratos/importar", "POST", { contratos: [{ id_contrato: "DEMO-NULO", producto: null, modelo_rastreador: null, fecha_estado: "2026-06-15", dias_atraso: 0 }] })).status).toBe(200);
@@ -1085,7 +1085,7 @@ describe("agente y decisiones", () => {
 
   it("la migración 0006 agrega los textos prohibidos sin quitar los vigentes y las plantillas los respetan", async () => {
     const { version, reglas } = await leer(await pedir("/v1/reglas"));
-    expect(version).toBe(4);
+    expect(version).toBe(5);
     for (const t of ["gps", "embarg", "central de riesgo", "sancion", "multa", "penalidad", "bloque", "inmoviliz", "apagar", "demanda", "amenaz", "infocorp", "sentinel"]) {
       expect(reglas.textos_prohibidos).toContain(t);
     }
@@ -1105,8 +1105,8 @@ describe("agente y decisiones", () => {
     expect(verificar({ ...x, evidencias_usadas: ["ingresos"] }, p, reglas, ctx)).toHaveLength(1);
     expect(verificar({ ...x, mensaje: "Vimos tu Ubicación" }, p, reglas, ctx)).toHaveLength(1);
     expect(verificar({ ...x, mensaje: "Entra a https://x.pe" }, p, reglas, ctx)).toHaveLength(1);
-    expect(verificar({ ...x, motivo: "sin_senal", accion: "revision_tecnica", mensaje: "" }, p, reglas, ctx)).toHaveLength(1);
-    expect(verificar({ ...x, motivo: "sin_senal", accion: "revision_tecnica", mensaje: "" }, { ...p, confianza: "baja" }, reglas, ctx)).toEqual([]);
+    expect(verificar({ ...x, motivo: "sin_senal", accion: "revision_tecnica", mensaje: "" }, p, reglas, { ...ctx, historial: "bueno" })).toHaveLength(1);
+    expect(verificar({ ...x, motivo: "sin_senal", accion: "revision_tecnica", mensaje: "" }, { ...p, confianza: "baja" }, reglas, { ...ctx, historial: "bueno" })).toEqual([]);
     // Una acción deja de ser válida según lo ya gestionado.
     expect(verificar({ ...x, accion: "recordatorio" }, p, reglas, ctx)).toHaveLength(1);
     expect(verificar({ ...x }, p, reglas, { ...ctx, en_alerta: false })).toHaveLength(1);

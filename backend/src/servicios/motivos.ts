@@ -39,7 +39,7 @@ export function clasificar(i: Indicadores | null | undefined, diasConSenal: numb
   if (!senalConfiable(i, diasConSenal, reglas)) return "sin_senal";
   if (i!.dias_sin_movimiento !== null && i!.dias_sin_movimiento >= l.dias_sin_movimiento) return "unidad_detenida";
   if (i!.uso_relativo !== null && i!.uso_relativo < l.uso_relativo_minimo) return "menos_trabajo";
-  if (i!.variacion_dias_pago !== null && i!.variacion_dias_pago > l.variacion_dias_pago_maxima) return "pagos_irregulares";
+  if (i!.variacion_dias_pago !== null && i!.variacion_dias_pago >= l.variacion_dias_pago_maxima) return "pagos_irregulares";
   if (diasAtraso >= 1 || historialPagos(i, reglas) === "malo") return "trabaja_pero_se_atrasa";
   return "sin_alerta";
 }
@@ -52,7 +52,8 @@ export function accionesPermitidas(motivo: Motivo, ctx: ContextoAcciones, reglas
   const insiste = ctx.dias_atraso === 0 && l.dias_entre_mensajes > 0 && desdeContacto < l.dias_entre_mensajes;
   let porInsistencia = false;
   const solo =
-    motivo !== "sin_senal" ? null : ctx.historial === "bueno" || ctx.dias_atraso === 0 ? "revision_tecnica" : ctx.dias_atraso <= l.atraso_poco_dias ? "recordatorio" : "asignar_gestor";
+    // Protocolo de cobranza: con falla de señal, el buen pagador solo recibe revisión técnica; los demás, recordatorio o gestor según el atraso.
+    motivo !== "sin_senal" ? null : ctx.historial === "bueno" ? "revision_tecnica" : ctx.dias_atraso <= l.atraso_poco_dias ? "recordatorio" : "asignar_gestor";
 
   const lista = reglas.acciones_por_motivo[motivo].filter((a) => {
     if (solo && a !== solo) return false;
