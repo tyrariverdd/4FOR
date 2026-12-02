@@ -58,6 +58,7 @@ beforeEach(async () => {
     SESSION_SECRET: "secreto-de-prueba-con-mas-de-32-caracteres",
     MODELO_API_KEY: "k-modelo",
     GEMINI_API_KEY: "k-gemini",
+    AGENTE_PRINCIPAL: "backend",
   };
   // Cada prueba parte de una base limpia.
   await limpiarBase();
@@ -920,6 +921,36 @@ describe("agente y decisiones", () => {
     expect(await analizar(id)).toMatchObject({ origen: "plantilla", aviso });
     espia.mockImplementation(async () => Response.json({ steps: [llamada("entregar_analisis", buena)] }));
     expect((await analizar(id)).origen).toBe("api");
+  });
+
+  describe("agente del equipo como principal", () => {
+    const compatible = (x: object) => Response.json({ choices: [{ message: { content: JSON.stringify(x) } }] });
+    const suya = { explicacion: "Trabajó menos días esta semana; conviene un mensaje de apoyo.", accion: "mensaje_apoyo", urgencia: "media", mensaje: "Hola, ¿todo bien con tu unidad?", senales_clave: [] };
+    const activar = (extra: Partial<Entorno> = {}) => Object.assign(env, { AGENTE_MODO: "api", AGENTE_PRINCIPAL: "equipo", AGENTE_CADENA: "groq", GROQ_API_KEY: "k-groq", ...extra });
+
+    it("responde el agente del equipo, verificado, sin enviar el id del contrato", async () => {
+      const id = await casoConMensaje();
+      activar();
+      const f = simularFetch(() => compatible(suya));
+      const a = await analizar(id);
+      expect(a).toMatchObject({ origen: "api", proveedor: "equipo", aviso: null, accion: "mensaje_apoyo", mensaje: suya.mensaje, intentos: [{ proveedor: "equipo", resultado: "ok" }] });
+      expect(f).toHaveBeenCalledTimes(1);
+      expect(f.mock.calls[0]![1]!.body as string).not.toContain(id);
+    });
+    it("si el agente del equipo falla, responde la cadena del backend", async () => {
+      const id = await casoConMensaje();
+      activar();
+      let n = 0;
+      simularFetch(() => (++n === 1 ? new Response("", { status: 500 }) : compatible(buena)));
+      expect(await analizar(id)).toMatchObject({ origen: "api", proveedor: "groq", mensaje: buena.mensaje, intentos: [{ proveedor: "equipo", resultado: "error" }, { proveedor: "groq", resultado: "ok" }] });
+    });
+    it("sin claves usa la plantilla y no llama a nadie", async () => {
+      const id = await casoConMensaje();
+      activar({ GROQ_API_KEY: undefined });
+      const f = simularFetch(() => compatible(suya));
+      expect(await analizar(id)).toMatchObject({ origen: "plantilla", proveedor: null, intentos: [{ proveedor: "equipo", resultado: "sin_clave" }, { proveedor: "groq", resultado: "sin_clave" }] });
+      expect(f).not.toHaveBeenCalled();
+    });
   });
 
   describe("cadena de proveedores", () => {

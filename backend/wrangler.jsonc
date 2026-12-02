@@ -29,6 +29,8 @@
     "AGENTE_MODO": "mock",
     // Orden de los proveedores de IA, separados por coma: gemini, groq, deepseek, openrouter
     "AGENTE_CADENA": "gemini",
+    // equipo (agente de la carpeta agente/, con la cadena del backend de respaldo) | backend
+    "AGENTE_PRINCIPAL": "equipo",
     "GEMINI_MODELO": "gemini-3.5-flash-lite",
     // si | no: aplica a todos los proveedores
     "AGENTE_AUTORIZADO_DATOS_REALES": "no",
