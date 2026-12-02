@@ -81,3 +81,7 @@ En orden. Cada paso está detallado en el README de su carpeta.
 ## Equipo
 
 Tyra (interfaz y datos), Richard (backend), Maffer (agente) y Brian (ciencia de datos y motor).
+
+## Licencia
+
+[MIT](LICENSE) · 4FOR
