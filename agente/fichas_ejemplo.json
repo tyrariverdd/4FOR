@@ -1,0 +1,5 @@
+[
+ {"id_contrato":"CLI-DEMO-1","probabilidad":0.81,"ranking":1,"top20":true,"prioridad":"alta","arquetipo":"Uso en caida","km_rec":62,"cambio_km":-0.58,"dias_trab":3.2,"pct_silencio":0.1,"frenado_x100km":4.1,"desconexion":0,"corte_energia":0,"offline":0,"motivo":"km por dia -58% vs la semana previa; 2 de las ultimas 4 cuotas con 7+ dias de atraso"},
+ {"id_contrato":"CLI-DEMO-2","probabilidad":0.74,"ranking":2,"top20":true,"prioridad":"alta","arquetipo":"Sin senal prolongada","km_rec":null,"cambio_km":null,"dias_trab":null,"pct_silencio":0.7,"desconexion":2,"corte_energia":1,"offline":0,"motivo":"70% de los ultimos dias sin senal suficiente; 1 de las ultimas 4 cuotas con 7+ dias de atraso"},
+ {"id_contrato":"CLI-DEMO-3","probabilidad":0.52,"ranking":3,"top20":true,"prioridad":"media","arquetipo":"Historial de atrasos","km_rec":170,"cambio_km":0.02,"dias_trab":6,"pct_silencio":0.0,"desconexion":0,"corte_energia":0,"offline":0,"motivo":"3 de las ultimas 4 cuotas con 7+ dias de atraso"}
+]
