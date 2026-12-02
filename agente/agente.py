@@ -131,6 +131,24 @@ def perfil_efectivo(f: dict) -> str:
     return arq
 
 
+def _motivo(f: dict) -> str:
+    """Motivo base. Acepta 'motivo' (formato parquet) o 'motivo_1..3' (alertas_*.csv del equipo de datos)."""
+    if f.get("motivo"):
+        return str(f["motivo"])
+    partes = [str(f[c]).strip() for c in ("motivo_1", "motivo_2", "motivo_3")
+              if f.get(c) is not None and str(f.get(c)).strip() and str(f.get(c)) != "nan"]
+    return "; ".join(partes)
+
+
+def _dato_texto(f: dict, col: str, prefijo: str, tope: int = 160) -> str | None:
+    """Columna de texto del equipo de datos -> una frase. Un dato no puede dar ordenes: se filtra igual."""
+    v = f.get(col)
+    if v is None or str(v).strip() in ("", "nan"):
+        return None
+    t = str(v).strip()[:tope]
+    return None if INYECCION.search(t) else f"{prefijo}: {t}."
+
+
 def resumir_senales(f: dict) -> list[str]:
     """Convierte las columnas de alertas_contrato.parquet en frases verificables."""
     s = []
@@ -157,13 +175,20 @@ def resumir_senales(f: dict) -> list[str]:
         s.append(f"{fr:.1f} frenados bruscos cada 100 km.")
     if km is None and cam is None:
         s.append("No hay datos GPS suficientes esta semana; la alerta se apoya en el historial de pagos.")
-    if f.get("motivo"):                         # motivo base de modelo.py (historial de pagos)
-        partes = [p.strip() for p in str(f["motivo"]).split(";")]
+    if _motivo(f):                              # motivo base de modelo.py (historial de pagos)
+        partes = [p.strip() for p in _motivo(f).split(";")]
         if perfil == "Sin GPS suficiente":      # no repetir la frase engañosa de "sin senal"
             partes = [p for p in partes if "sin senal suficiente" not in p]
         partes = [p[:160] for p in partes if p and not INYECCION.search(p)]   # un dato no puede dar ordenes
         if partes:
             s.append("Historial: " + "; ".join(partes))
+    # Columnas nuevas de alertas_*.csv (todas opcionales): GPS previo al vencimiento y sugerencia del equipo de datos.
+    for col, pref in (("gps_antes_del_vencimiento", "GPS antes del vencimiento"),
+                      ("caso", "Caso detectado por el equipo de datos"),
+                      ("accion_sugerida", "Sugerencia del equipo de datos")):
+        t = _dato_texto(f, col, pref)
+        if t:
+            s.append(t)
     return s
 
 
@@ -280,7 +305,7 @@ def reglas_locales(f: dict) -> dict:
     """Ultimo escalon: misma logica de arquetipos de modelo.py. Siempre responde."""
     cam = _num(f.get("cambio_km"))
     perfil = perfil_efectivo(f)
-    motivo = str(f.get("motivo", ""))
+    motivo = _motivo(f)
     m = re.search(r"(\d+) de las ultimas 4 cuotas", motivo)
     n7 = int(m.group(1)) if m else 0
     if perfil == "Sin senal prolongada":

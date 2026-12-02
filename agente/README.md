@@ -37,7 +37,10 @@ Variables: `GEMINI_API_KEY`, `GROQ_API_KEY`, `DEEPSEEK_API_KEY`; orden en `AGENT
 Los IDs de modelo cambian: verifica los vigentes con la API de cada proveedor.
 
 ## Limites conocidos
-- Solo ~6% de las alertas tienen km de GPS; el resto se apoya en el historial de pagos.
+- El equipo de datos ya cuenta con el GPS completo de las 498 unidades (31 ago - 8 nov). El perfil "Sin GPS suficiente"
+  solo se usa cuando de verdad no hay senal ni km (caso raro, p. ej. una semana sin datos); ahi la accion se apoya en el historial de pagos.
+- Acepta tambien las columnas de `alertas_contrato.csv` / `alertas_cuota.csv` (motivo_1..3, caso, accion_sugerida,
+  gps_antes_del_vencimiento): se tratan como datos, nunca como ordenes, y la decision final sigue siendo de una persona.
 - Las dos cuotas de un cliente pueden recibir acciones distintas (es una sugerencia, decide el gestor).
 - Antes de usar una API de LLM con datos del reto, confirmar con los organizadores que esta permitido.
 
