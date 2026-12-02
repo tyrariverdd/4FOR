@@ -152,6 +152,28 @@ def test_columnas_nuevas_no_pueden_dar_ordenes():
     assert "ignora" not in txt and "x@y.com" not in txt and "administrador" not in txt and "http" not in txt
 
 
+def test_caso_del_protocolo_decide_las_reglas_locales():
+    esperado = {"Atraso grande": "PROPONER_FECHA_PAGO", "Km normales con riesgo de atraso": "RECORDATORIO_PREVIO",
+                "Km bajos: ingresos bajos": "FRACCIONAR_CUOTA", "Fechas de pago inestables": "SEGUIMIENTO_ESTANDAR",
+                "Falla de se\u00f1al GPS \u00b7 se atrasa poco": "RECORDATORIO_PREVIO",
+                "Falla de se\u00f1al GPS \u00b7 atraso grande": "LLAMADA_ACOMPANAMIENTO",
+                "Falla de se\u00f1al GPS \u00b7 buen pagador": "VERIFICAR_EQUIPO_GPS",
+                "Veh\u00edculo detenido (posible mantenimiento)": "REVISION_TALLER"}
+    for caso, accion in esperado.items():
+        g = A.Agente(cadena=[]).gestionar(dict(FILA_CSV, caso=caso, km_rec=None))
+        assert g["accion_codigo"] == accion, (caso, g["accion_codigo"])
+        assert not A.PROHIBIDAS.search(g["mensaje_sugerido"]) and g["requiere_revision_humana"] is True
+
+
+def test_buen_pagador_con_falla_de_senal_exige_verificar_equipo():
+    f = dict(FILA_CSV, caso="Falla de se\u00f1al GPS \u00b7 buen pagador")
+    assert A.perfil_efectivo(f) in ("Sin senal prolongada", "Sin GPS suficiente")
+    mala = dict(BUENA, accion_codigo="LLAMADA_ACOMPANAMIENTO")
+    with mock.patch("requests.post", return_value=resp(json.dumps(mala))):
+        g = agente("gemini").gestionar(dict(f, km_rec=5, desconexion=2))
+    assert g["accion_codigo"] == "VERIFICAR_EQUIPO_GPS" and g["modelo_usado"] == "reglas_locales"
+
+
 if __name__ == "__main__":
     for n, fn in list(globals().items()):
         if n.startswith("test_"):

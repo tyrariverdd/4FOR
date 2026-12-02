@@ -83,8 +83,27 @@ function eventos(f: Alerta): number {
 }
 
 /** 'Sin senal prolongada' solo con evidencia real. Si no hay eventos ni km, no hay GPS utilizable. */
+function norm(t: unknown): string {
+  return String(t ?? "").normalize("NFKD").replace(/[^\x00-\x7f]/g, "").toLowerCase().trim();
+}
+
+/** Caso del protocolo (columna "caso" del equipo de datos) -> accion del catalogo. null si no hay caso conocido. */
+export function accionPorCaso(f: Alerta): string | null {
+  const c = norm(f.caso);
+  if (c.includes("falla de senal")) {
+    return c.includes("buen pagador") ? "VERIFICAR_EQUIPO_GPS" : c.includes("atraso grande") ? "LLAMADA_ACOMPANAMIENTO" : "RECORDATORIO_PREVIO";
+  }
+  if (c.startsWith("km bajos")) return "FRACCIONAR_CUOTA";
+  if (c.startsWith("km normales")) return "RECORDATORIO_PREVIO";
+  if (c.startsWith("vehiculo detenido")) return "REVISION_TALLER";
+  if (c.startsWith("fechas de pago inestables")) return "SEGUIMIENTO_ESTANDAR";
+  if (c === "atraso grande") return "PROPONER_FECHA_PAGO";
+  return null;
+}
+
 export function perfilEfectivo(f: Alerta): string {
-  const arq = f.arquetipo === undefined ? "" : String(f.arquetipo);
+  let arq = f.arquetipo ? String(f.arquetipo) : "";
+  if (!arq && accionPorCaso(f) === "VERIFICAR_EQUIPO_GPS") arq = "Sin senal prolongada"; // alertas_*.csv traen caso, no arquetipo
   if (arq === "Sin senal prolongada" && eventos(f) === 0 && num(f.km_rec) === null) return "Sin GPS suficiente";
   return arq;
 }
@@ -280,30 +299,40 @@ export function coherenteConPerfil(ficha: Ficha, res: Propuesta): void {
 }
 
 // --------------------------------------------------------------------------- fallback local (sin LLM)
+const MENSAJES_LOCALES: Record<string, string> = {
+  VERIFICAR_EQUIPO_GPS: "Hola, notamos que el rastreador de tu vehiculo no esta reportando bien. Podemos ayudarte a revisarlo?",
+  LLAMADA_ACOMPANAMIENTO: "Hola, queremos saber como te va esta semana. Si tuviste algun inconveniente con el vehiculo, conversemos.",
+  PROPONER_FECHA_PAGO: "Hola, tu cuota vence pronto. Si te conviene, podemos ajustar la fecha de pago a un dia mejor para ti.",
+  RECORDATORIO_PREVIO: "Hola, te recordamos que tu cuota vence pronto. Puedes pagar desde este enlace.",
+  FRACCIONAR_CUOTA: "Hola, si esta semana el ingreso viene ajustado, podemos revisar juntos pagar tu cuota en partes mas pequenas.",
+  REVISION_TALLER: "Hola, queremos saber como esta tu vehiculo. Si esta en el taller, cuentanos y vemos como apoyarte.",
+  SEGUIMIENTO_ESTANDAR: "Hola, estamos pendientes de tu contrato. Si necesitas algo, escribenos.",
+};
+
+/** Ultimo escalon: el caso del protocolo si viene; si no, la logica de arquetipos. Siempre responde. */
 export function reglasLocales(f: Alerta): Propuesta {
   const cam = num(f.cambio_km);
   const perfil = perfilEfectivo(f);
   const motivo = motivoBase(f);
   const m = /(\d+) de las ultimas 4 cuotas/.exec(motivo);
   const n7 = m ? parseInt(m[1]!, 10) : 0;
-  let cod: string;
-  let msg: string;
-  if (perfil === "Sin senal prolongada") {
+  let msg: string | null = null;
+  let cod = accionPorCaso(f);
+  if (cod) {
+    // el protocolo manda
+  } else if (perfil === "Sin senal prolongada") {
     cod = "VERIFICAR_EQUIPO_GPS";
-    msg = "Hola, notamos que el rastreador de tu vehiculo no esta reportando bien. Podemos ayudarte a revisarlo?";
   } else if ((cam !== null && cam <= -0.3) || perfil === "Uso en caida") {
     cod = "LLAMADA_ACOMPANAMIENTO";
-    msg = "Hola, queremos saber como te va esta semana. Si tuviste algun inconveniente con el vehiculo, conversemos.";
   } else if (perfil === "Historial de atrasos" || n7 >= 2) {
     cod = "PROPONER_FECHA_PAGO";
-    msg = "Hola, tu cuota vence pronto. Si te conviene, podemos ajustar la fecha de pago a un dia mejor para ti.";
   } else if (motivo.includes("sin completar")) {
     cod = "LLAMADA_ACOMPANAMIENTO";
     msg = "Hola, queremos saber como vas con tus cuotas y ver si podemos apoyarte.";
   } else {
     cod = "RECORDATORIO_PREVIO";
-    msg = "Hola, te recordamos que tu cuota vence pronto. Puedes pagar desde este enlace.";
   }
+  msg = msg ?? MENSAJES_LOCALES[cod]!;
   const senales = resumirSenales(f);
   const p = f.prioridad;
   return {
