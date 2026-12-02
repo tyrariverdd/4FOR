@@ -442,5 +442,5 @@ describe("pedirJson", () => {
 it("la documentación OpenAPI incluye la integración", async () => {
   const d = await leer(await pedir("/openapi.json", "GET", undefined, ""));
   expect(Object.keys(d.paths)).toEqual(expect.arrayContaining(["/api/v1/integracion", "/api/v1/integracion/actualizar"]));
-  expect(d.info.version).toBe("0.4.0");
+  expect(d.info.version).toBe("0.5.0");
 });

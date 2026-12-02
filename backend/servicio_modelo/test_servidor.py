@@ -29,11 +29,12 @@ PC = {"fecha_corte": "2026-06-22", "umbral_dias": 7}
 
 class Base(unittest.TestCase):
     con_fuga = False
+    perfil_datos = "pipeline"
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.dir = Path(self.tmp.name)
-        gd.generar(self.dir, self.con_fuga)
+        gd.generar(self.dir, self.con_fuga, self.perfil_datos)
         self.arrancar()
 
     def arrancar(self):
@@ -282,6 +283,67 @@ class EntradaInvalida(Base):
                 self.assertEqual(sv.main(["--config", str(self.dir / "mala.json"), "--puerto", "0"]), 1)
 
 
+class PerfilNotebook(Base):
+    perfil_datos = "notebook"
+
+    def test_ambos_niveles_disponibles_y_config_con_perfil(self):
+        config = json.loads((self.dir / "servicio.json").read_text())
+        self.assertEqual((config["perfil"], config["cuota"]["gps_hasta"]), ("notebook", "2026-06-22"))
+        _, h = self.pedir("/health")
+        self.assertEqual(h["niveles"]["contrato"], {"disponible": True, "fecha_corte": "2026-06-15", "total": 60})
+        self.assertEqual(h["niveles"]["cuota"], {"disponible": True, "fecha_corte": "2026-06-22", "total": 120})
+
+    def test_predicciones_con_la_forma_acordada(self):
+        estado, r = self.pedir("/v1/predict", "POST", {**P, "contratos": self.ids(6)})
+        self.assertEqual(estado, 200)
+        self.assertEqual(r["datos_hasta"], "2026-06-15")
+        self.assertTrue(any(p["dias_con_senal"] is None or p["confianza"] == "baja" for p in r["predicciones"]))
+        self.assertTrue(all(p["indicadores"]["pagos_evaluados"] == 4 for p in r["predicciones"]))
+        pedidas = self.cuotas(12)
+        estado, r = self.pedir("/v1/predict-cuotas", "POST", {**PC, "cuotas": pedidas})
+        self.assertEqual(estado, 200)
+        vence = {q["id_cuota"]: q["fecha_vencimiento"] for q in pedidas}
+        for p in r["predicciones"]:
+            self.assertLessEqual(p["datos_hasta"], "2026-06-22")
+            self.assertLess(p["datos_hasta"], vence[p["id_cuota"]])
+            self.assertIsNone(p["indicadores"]["uso_relativo"])
+
+    def test_configuracion_de_perfil_invalida(self):
+        base = json.loads((self.dir / "servicio.json").read_text())
+        casos = []
+        sin = json.loads(json.dumps(base))
+        del sin["cuota"]["gps_hasta"]
+        casos.append(sin)
+        tarde = json.loads(json.dumps(base))
+        tarde["cuota"]["gps_hasta"] = "2026-06-23"
+        casos.append(tarde)
+        mal = json.loads(json.dumps(base))
+        mal["cuota"]["gps_hasta"] = "2026-6-1"
+        casos.append(mal)
+        casos.append({**base, "perfil": "otro"})
+        sobra = json.loads(json.dumps(base))
+        sobra["contrato"]["gps_hasta"] = "2026-06-15"
+        casos.append(sobra)
+        pipeline = json.loads(json.dumps(base))
+        pipeline["perfil"] = "pipeline"
+        casos.append(pipeline)
+        for config in casos:
+            (self.dir / "mala.json").write_text(json.dumps(config))
+            with unittest.mock.patch.dict(os.environ, {"MODELO_API_KEY": CLAVE}), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(sv.main(["--config", str(self.dir / "mala.json"), "--puerto", "0"]), 1)
+
+
+class PerfilNotebookConFuga(Base):
+    perfil_datos = "notebook"
+    con_fuga = True
+
+    def test_cuota_rechazada_y_contrato_publicado(self):
+        _, h = self.pedir("/health")
+        self.assertEqual(h["niveles"]["cuota"], {"disponible": False, "motivo": "fuga_temporal"})
+        self.assertTrue(h["niveles"]["contrato"]["disponible"])
+        self.assertEqual(self.pedir("/v1/cuotas"), (409, {"error": "fuga_temporal"}))
+
+
 class Demo(unittest.TestCase):
     def test_determinista_y_con_variedad_de_motivos(self):
         with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
@@ -294,6 +356,23 @@ class Demo(unittest.TestCase):
             self.assertTrue(all(c.startswith("DEMO-P") for c in s.contrato.predicciones))
             atraso = {c["dias_atraso"] for c in s.contrato.catalogo}
             self.assertTrue(any(x >= 7 for x in atraso) and any(1 <= x < 7 for x in atraso) and 0 in atraso)
+
+    def test_demo_notebook_determinista_y_con_las_columnas_acordadas(self):
+        with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
+            gd.generar(Path(a), perfil_datos="notebook")
+            gd.generar(Path(b), perfil_datos="notebook")
+            for nombre in ("predicciones_contrato.csv", "predicciones_cuota.csv", "servicio.json"):
+                self.assertEqual((Path(a) / nombre).read_bytes(), (Path(b) / nombre).read_bytes())
+            contrato = pd.read_parquet(Path(a) / "senales_contrato.parquet")
+            cuota = pd.read_parquet(Path(a) / "senales_cuota.parquet")
+            for c in ("id_contrato", "fecha_corte", "antiguedad_cuotas", "pct_senal_7", "ratio_km_7_vs_prev", "km_dia_prev"):
+                self.assertIn(c, contrato.columns)
+            for c in ("id_contrato", "n_cuota", "fecha_venc", "fecha_corte", "gps_dias", "gps_dias_con_senal", "gps_km_dia", "gps_silencio_max_h"):
+                self.assertIn(c, cuota.columns)
+            self.assertTrue(((cuota["fecha_corte"] < cuota["fecha_venc"]) & (cuota["fecha_corte"] <= pd.Timestamp("2026-06-22"))).all())
+            fuga = Path(a) / "fuga"
+            gd.generar(fuga, con_fuga=True, perfil_datos="notebook")
+            self.assertTrue((pd.read_parquet(fuga / "senales_cuota.parquet")["fecha_corte"] > pd.Timestamp("2026-06-22")).all())
 
     def test_t_gps_de_cada_cuota_y_variante_con_fuga(self):
         with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:

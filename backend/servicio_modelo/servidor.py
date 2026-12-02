@@ -30,8 +30,8 @@ MAX_DRENAR = 16 << 20
 MAX_LOTE = 100
 MIN_CLAVE = 12
 NIVELES = ("contrato", "cuota")
-CLAVES_GENERALES = {"version", "modelo_id", "modelo_usa_gps", "umbral_dias", "ventana_dias", "contrato", "cuota"}
-CLAVES_NIVEL = {"contrato": {"features", "predicciones", "fecha_corte", "col_contrato"}, "cuota": {"features", "predicciones", "fecha_corte", "col_contrato", "col_cuota", "col_fecha"}}
+CLAVES_GENERALES = {"perfil", "version", "modelo_id", "modelo_usa_gps", "umbral_dias", "ventana_dias", "contrato", "cuota"}
+CLAVES_NIVEL = {"contrato": {"features", "predicciones", "fecha_corte", "col_contrato"}, "cuota": {"features", "predicciones", "fecha_corte", "col_contrato", "col_cuota", "col_fecha", "gps_hasta"}}
 RUTAS = {"/health": "GET", "/v1/contratos": "GET", "/v1/cuotas": "GET", "/v1/predict": "POST", "/v1/predict-cuotas": "POST"}
 
 
@@ -111,7 +111,10 @@ def leer_config(ruta: Path) -> tuple:
         "modelo_usa_gps": crudo["modelo_usa_gps"],
         "umbral_dias": entero(crudo.get("umbral_dias", 7), "umbral_dias"),
         "ventana_dias": entero(crudo.get("ventana_dias", 14), "ventana_dias"),
+        "perfil": crudo.get("perfil", "pipeline"),
     }
+    if general["perfil"] not in ("pipeline", "notebook"):
+        raise ErrorConfig("perfil debe ser pipeline o notebook")
     niveles = {}
     for n in NIVELES:
         c = crudo.get(n)
@@ -125,6 +128,15 @@ def leer_config(ruta: Path) -> tuple:
             cm.fecha_arg(c["fecha_corte"], f"{n}.fecha_corte")
         except cm.ErrorEntrada as e:
             raise ErrorConfig(str(e)) from None
+        if n == "cuota" and general["perfil"] == "notebook":
+            texto(c.get("gps_hasta"), "cuota.gps_hasta", 400)
+            try:
+                if cm.fecha_arg(c["gps_hasta"], "cuota.gps_hasta") > cm.fecha_arg(c["fecha_corte"], "cuota.fecha_corte"):
+                    raise ErrorConfig("cuota.gps_hasta no puede ser posterior a cuota.fecha_corte")
+            except cm.ErrorEntrada as e:
+                raise ErrorConfig(str(e)) from None
+        elif "gps_hasta" in c:
+            raise ErrorConfig("gps_hasta solo existe en el nivel cuota con perfil notebook")
         niveles[n] = c
     if not niveles:
         raise ErrorConfig("Hace falta al menos un nivel (contrato o cuota)")
@@ -132,13 +144,17 @@ def leer_config(ruta: Path) -> tuple:
 
 
 def argumentos(general: dict, nombre: str, c: dict, base: Path) -> Namespace:
-    return Namespace(
+    notebook = general["perfil"] == "notebook"
+    a = Namespace(
         features=str(base / c["features"]), predicciones=str(base / c["predicciones"]), nivel=nombre, fecha_corte=c["fecha_corte"],
         modelo_usa_gps="si" if general["modelo_usa_gps"] else "no", version=general["version"], modelo_id=general["modelo_id"],
         umbral_dias=general["umbral_dias"], ventana_dias=general["ventana_dias"],
         col_contrato=c.get("col_contrato", "id_contrato"), col_cuota=c.get("col_cuota", "n_cuota"), col_fecha=c.get("col_fecha", "fecha_vencimiento"),
-        features_col_contrato="contrato", features_col_cuota="n_cuota", features_col_fecha="fecha_esp", prefijo_demo=None,
+        features_col_contrato=None, features_col_cuota=None, features_col_fecha=None, prefijo_demo=None,
+        perfil=general["perfil"], gps_hasta=c.get("gps_hasta") if notebook else None,
     )
+    cm.resolver_columnas(a)
+    return a
 
 
 def cargar_nivel(nivel: Nivel, general: dict, c: dict, base: Path, avisar) -> None:

@@ -2,6 +2,7 @@ import { applyD1Migrations, type D1Migration } from "cloudflare:test";
 import { env as envBase } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ejemploCorridaCuota from "../docs/ejemplos/corrida-cuota.json";
+import ejemploCorridaNotebook from "../docs/ejemplos/corrida-cuota-notebook.json";
 import ejemploCuotasPeticion from "../docs/ejemplos/modelo-cuotas-peticion.json";
 import ejemploCuotasRespuesta from "../docs/ejemplos/modelo-cuotas-respuesta.json";
 import ejemploPeticion from "../docs/ejemplos/modelo-peticion.json";
@@ -662,6 +663,32 @@ describe("archivo generado por el convertidor local", () => {
     fuga.archivo.predicciones[0]!.datos_hasta = "2026-06-20"; // el día del vencimiento
     expect((await leer(await pedir("/v1/corridas", "POST", fuga))).error.codigo).toBe("fuga_temporal_modelo");
   });
+  it("publica el ejemplo generado con el perfil notebook y rechaza su fuga", async () => {
+    const { archivo, fecha_corte } = ejemploCorridaNotebook;
+    expect(RespuestaModeloCuotas.safeParse(archivo).success).toBe(true);
+    await env.DB.exec("DELETE FROM cuotas");
+    await env.DB.exec("DELETE FROM contratos");
+    const contratosEjemplo = [...new Set(archivo.predicciones.map((p) => p.id_contrato))];
+    const importar = async (ruta: string, cuerpo: object) => expect((await pedir(ruta, "POST", cuerpo)).status).toBe(200);
+    await importar("/v1/contratos/importar", { contratos: contratosEjemplo.map((id_contrato) => ({ id_contrato, producto: null, modelo_rastreador: null, fecha_estado: "2026-06-12", dias_atraso: 0 })) });
+    await importar("/v1/cuotas/importar", {
+      cuotas: archivo.predicciones.map((p) => {
+        const n = Number(p.id_cuota.split("-C")[1]);
+        return { id_cuota: p.id_cuota, id_contrato: p.id_contrato, n_cuota: n, fecha_vencimiento: n === 2 ? "2026-07-20" : "2026-06-20", estado: "pendiente" };
+      }),
+    });
+    const cuerpo = { fecha_corte, nivel: "cuota", archivo };
+    const fuga = structuredClone(cuerpo);
+    fuga.archivo.predicciones[0]!.datos_hasta = "2026-06-20";
+    expect((await leer(await pedir("/v1/corridas", "POST", fuga))).error.codigo).toBe("fuga_temporal_modelo");
+    const r = await pedir("/v1/corridas", "POST", cuerpo);
+    expect(r.status).toBe(201);
+    expect(await leer(r)).toMatchObject({ estado: "publicada", origen: "archivo", nivel: "cuota", modelo_id: "notebook-demo", total: 4 });
+    const l = (await leer(await pedir("/v1/cuotas?limite=100"))).cuotas as { id_cuota: string; motivo: string; motivo_origen: string; datos_hasta: string }[];
+    expect(l.map((c) => c.id_cuota)).toEqual(["DEMO-0003-C1", "DEMO-0001-C1", "DEMO-0001-C2", "DEMO-0002-C1"]);
+    expect(l.every((c) => c.motivo_origen === "reglas")).toBe(true);
+    expect(l[0]).toMatchObject({ motivo: "sin_senal", datos_hasta: "2026-06-12" });
+  });
 });
 
 describe("protección de datos", () => {
@@ -1011,5 +1038,5 @@ describe("ajustes de alertas, motivos y cuotas", () => {
 it("publica la documentación OpenAPI", async () => {
   const d = await leer(await pedir("/openapi.json", "GET", undefined, ""));
   expect(Object.keys(d.paths)).toEqual(expect.arrayContaining(["/api/v1/contratos/{id}/analisis", "/api/v1/cuotas", "/api/v1/cuotas/importar"]));
-  expect(d.info.version).toBe("0.4.0");
+  expect(d.info.version).toBe("0.5.0");
 });

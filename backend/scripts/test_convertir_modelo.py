@@ -4,6 +4,7 @@ Requiere pandas y pyarrow. No lee ningún dato real: todo se crea en una carpeta
 """
 
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -430,6 +431,242 @@ class NivelContrato(Base):
         r = self.caso(filas, [("ctr-a", 0.7)])
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.leer("corrida_contrato.json")["archivo"]["datos_hasta"], "2026-06-15")
+
+
+NAN = float("nan")
+
+
+def pagos(**cambios):
+    base = dict(
+        antiguedad_cuotas=6.0, atraso_actual=3.0, n_cuotas_abiertas=1.0, atraso_ultima=2.0, atraso_prom_4=1.5,
+        pct_atraso_u_hist=0.2, pct_atraso_1_hist=0.25, racha_puntual=2.0,
+    )
+    base.update(cambios)
+    return base
+
+
+def fila_contrato(contrato, corte="2026-06-14", **cambios):
+    base = dict(
+        id_contrato=contrato, fecha_corte=corte, **pagos(), km_dia_7=70.0, km_dia_prev=100.0, dias_trab_7=4.0,
+        pct_senal_7=0.7, ratio_km_7_vs_prev=0.7,
+    )
+    base.update(cambios)
+    return base
+
+
+def fila_cuota(contrato, n, venc, corte="2026-06-14", **cambios):
+    base = dict(
+        id_contrato=contrato, n_cuota=n, fecha_venc=venc, fecha_corte=corte, **pagos(),
+        gps_dias=7.0, gps_dias_con_senal=6.0, gps_km_dia=55.0, gps_silencio_max_h=5.0,
+    )
+    base.update(cambios)
+    return base
+
+
+FECHAS_NB = ("fecha_corte", "fecha_venc")
+PREDS_NB = [("ctr-a", 1, "2026-06-20", 0.61), ("ctr-a", 2, "2026-07-20", 0.12), ("ctr-b", 1, "2026-06-18", 0.9)]
+
+
+class PerfilNotebook(Base):
+    def tabla(self, filas, nombre="senales.parquet"):
+        df = pd.DataFrame(filas)
+        for c in FECHAS_NB:
+            if c in df.columns:
+                df[c] = pd.to_datetime(df[c])
+        ruta = self.dir / nombre
+        df.to_parquet(ruta)
+        return str(ruta)
+
+    def cuota(self, filas=None, preds=None, gps="si", extra=("--gps-hasta", CORTE)):
+        filas = filas if filas is not None else [
+            fila_cuota("ctr-a", 1, "2026-06-20"),
+            fila_cuota("ctr-a", 2, "2026-07-20"),
+            fila_cuota("ctr-b", 1, "2026-06-18", gps_dias=0.0, gps_dias_con_senal=NAN, gps_km_dia=NAN, gps_silencio_max_h=NAN),
+            fila_cuota("ctr-c", 1, "2026-06-25"),
+        ]
+        p = self.csv(["id_contrato", "n_cuota", "fecha_vencimiento", "probabilidad"], preds if preds is not None else PREDS_NB)
+        return self.correr(self.args(self.tabla(filas), p, "cuota", gps, ["--perfil", "notebook", *extra]))
+
+    def contrato(self, filas, preds, gps="si", extra=()):
+        p = self.csv(["id_contrato", "probabilidad"], preds)
+        return self.correr(self.args(self.tabla(filas), p, "contrato", gps, ["--perfil", "notebook", *extra]))
+
+    def test_cuota_mapea_indicadores_evidencias_y_fechas(self):
+        r = self.cuota()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.sin_ids(r)
+        p = {x["id_cuota"]: x for x in self.leer("corrida_cuota.json")["archivo"]["predicciones"]}
+        a = p["ctr-a-C1"]
+        self.assertEqual((a["confianza"], a["dias_con_senal"], a["datos_hasta"]), ("alta", 6, "2026-06-15"))
+        self.assertEqual(
+            a["indicadores"],
+            {"dias_observados": 7, "dias_sin_movimiento": None, "uso_relativo": None, "pagos_a_tiempo": 3, "pagos_evaluados": 4, "variacion_dias_pago": None},
+        )
+        self.assertEqual(
+            a["evidencias"],
+            [
+                {"senal": "km_por_dia", "valor": 55.0, "unidad": "km"},
+                {"senal": "dias_con_senal", "valor": 6.0, "unidad": "dias"},
+                {"senal": "dias_atraso_mayor", "valor": 3.0, "unidad": "dias"},
+                {"senal": "cuotas_abiertas", "valor": 1.0, "unidad": "cuotas"},
+                {"senal": "cuotas_puntuales_seguidas", "valor": 2.0, "unidad": "cuotas"},
+            ],
+        )
+        # Vencimiento antes del último día de GPS: el GPS llega hasta la víspera.
+        self.assertEqual(p["ctr-a-C2"]["datos_hasta"], "2026-06-15")
+        # Sin GPS antes del vencimiento: la fecha de datos es la de pagos y la confianza, baja.
+        b = p["ctr-b-C1"]
+        self.assertEqual((b["datos_hasta"], b["confianza"], b["dias_con_senal"]), ("2026-06-14", "baja", None))
+        self.assertEqual((b["indicadores"]["dias_observados"], b["indicadores"]["uso_relativo"]), (None, None))
+        self.assertNotIn("km_por_dia", [e["senal"] for e in b["evidencias"]])
+        self.assertEqual(b["indicadores"]["pagos_evaluados"], 4)
+        contratos = {c["id_contrato"]: c for c in self.leer("contratos.json")["contratos"]}
+        self.assertEqual(contratos["ctr-a"], {"id_contrato": "ctr-a", "producto": None, "modelo_rastreador": None, "fecha_estado": "2026-06-14", "dias_atraso": 3})
+        self.assertIn("Filas de features sin usar: 1", r.stdout)
+
+    def test_gps_hasta_limita_la_fecha_de_datos_de_la_cuota(self):
+        r = self.cuota(extra=("--gps-hasta", "2026-06-10"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        p = {x["id_cuota"]: x for x in self.leer("corrida_cuota.json")["archivo"]["predicciones"]}
+        self.assertEqual(p["ctr-a-C1"]["datos_hasta"], "2026-06-14")  # max(pagos, GPS): lo más reciente
+        filas = [fila_cuota("ctr-a", 1, "2026-06-20", corte="2026-06-01")]
+        r = self.cuota(filas, PREDS_NB[:1], extra=("--gps-hasta", "2026-06-10"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.leer("corrida_cuota.json")["archivo"]["predicciones"][0]["datos_hasta"], "2026-06-10")
+        filas = [fila_cuota("ctr-a", 1, "2026-06-12", corte="2026-06-01")]
+        r = self.cuota(filas, [("ctr-a", 1, "2026-06-12", 0.5)])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.leer("corrida_cuota.json")["archivo"]["predicciones"][0]["datos_hasta"], "2026-06-11")
+
+    def test_gps_hasta_es_obligatorio_y_no_pasa_del_corte(self):
+        self.assertEqual(self.cuota(extra=()).returncode, 1)
+        self.assertEqual(self.cuota(extra=("--gps-hasta", "2026-06-16")).returncode, 1)
+        self.assertEqual(self.cuota(extra=("--gps-hasta", "2026-6-1")).returncode, 1)
+        self.sin_archivos()
+        f = [fila_contrato("ctr-a")]
+        self.assertEqual(self.contrato(f, [("ctr-a", 0.5)], extra=("--gps-hasta", CORTE)).returncode, 1)
+        # El perfil pipeline no admite --gps-hasta.
+        self.assertEqual(self.caso_cuota(extra=("--gps-hasta", CORTE)).returncode, 1)
+
+    def test_fuga_en_cuota_por_pagos_y_por_corte(self):
+        filas = [fila_cuota("ctr-a", 1, "2026-06-20", corte="2026-06-20")]  # los pagos llegan al vencimiento
+        for gps in ("si", "no"):
+            r = self.cuota(filas, PREDS_NB[:1], gps)
+            self.assertEqual(r.returncode, 2, gps)
+            self.sin_ids(r)
+        filas = [fila_cuota("ctr-a", 1, "2026-06-25", corte="2026-06-16")]  # posterior a la fecha de corte
+        self.assertEqual(self.cuota(filas, [("ctr-a", 1, "2026-06-25", 0.5)]).returncode, 2)
+        self.sin_archivos()
+
+    def test_cuota_conserva_el_gps_previo_al_vencimiento_con_ambos_modelos(self):
+        # La ventana de GPS del notebook termina la víspera del vencimiento: es contexto válido aunque el modelo no use GPS.
+        filas = [fila_cuota("ctr-a", 1, "2026-06-15", corte="2026-06-10")]
+        preds = self.csv(["id_contrato", "n_cuota", "fecha_vencimiento", "probabilidad"], [("ctr-a", 1, "2026-06-15", 0.5)])
+        for usa in ("no", "si"):
+            res = self.en_proceso(self.args(self.tabla(filas), preds, "cuota", usa, ["--perfil", "notebook", "--gps-hasta", CORTE]))
+            self.assertEqual((res.gps_descartado, res.fugas), (0, 0))
+            x = res.corrida["archivo"]["predicciones"][0]
+            self.assertEqual(x["datos_hasta"], "2026-06-14")
+            self.assertIsNotNone(x["dias_con_senal"])
+
+    def test_cuota_valores_nulos_y_acotados(self):
+        filas = [
+            fila_cuota("ctr-a", 1, "2026-06-20", gps_dias=5.0, gps_dias_con_senal=9.0, gps_km_dia=NAN, antiguedad_cuotas=NAN),
+            fila_cuota("ctr-a", 2, "2026-07-20", gps_dias=5.0, gps_dias_con_senal=-2.0, pct_atraso_1_hist=NAN, atraso_actual=NAN, n_cuotas_abiertas=0.0, racha_puntual=0.0),
+            fila_cuota("ctr-b", 1, "2026-06-18", antiguedad_cuotas=2.0, pct_atraso_1_hist=1.0),
+        ]
+        sin_columnas = {k: v for k, v in fila_cuota("ctr-c", 1, "2026-06-25").items() if not k.startswith("gps_")}
+        r = self.cuota(filas + [sin_columnas], PREDS_NB + [("ctr-c", 1, "2026-06-25", 0.2)])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        p = {x["id_cuota"]: x for x in self.leer("corrida_cuota.json")["archivo"]["predicciones"]}
+        a1, a2, b, c = p["ctr-a-C1"], p["ctr-a-C2"], p["ctr-b-C1"], p["ctr-c-C1"]
+        self.assertEqual((a1["dias_con_senal"], a1["indicadores"]["dias_observados"]), (5, 5))
+        self.assertEqual((a1["indicadores"]["pagos_evaluados"], a1["indicadores"]["pagos_a_tiempo"]), (None, None))
+        self.assertNotIn("km_por_dia", [e["senal"] for e in a1["evidencias"]])
+        self.assertEqual((a2["dias_con_senal"], a2["confianza"]), (0, "baja"))
+        self.assertEqual((a2["indicadores"]["pagos_evaluados"], a2["indicadores"]["pagos_a_tiempo"]), (4, None))
+        self.assertEqual((b["indicadores"]["pagos_evaluados"], b["indicadores"]["pagos_a_tiempo"]), (2, 0))
+        self.assertEqual((c["dias_con_senal"], c["datos_hasta"], c["indicadores"]["dias_observados"]), (None, "2026-06-14", None))
+        texto = (self.salida / "corrida_cuota.json").read_text(encoding="utf-8")
+        self.assertNotIn("NaN", texto)
+        for x in p.values():
+            self.assertLessEqual(len(x["evidencias"]), 10)
+
+    def test_contrato_mapea_indicadores_y_fecha_de_datos(self):
+        filas = [
+            fila_contrato("ctr-a", corte="2026-06-15"),
+            fila_contrato("ctr-b", corte="2026-06-12", pct_senal_7=NAN, ratio_km_7_vs_prev=NAN, km_dia_7=NAN, dias_trab_7=NAN, atraso_actual=0.0,
+                          n_cuotas_abiertas=0.0, racha_puntual=0.0),
+            fila_contrato("ctr-c", km_dia_prev=0.0, ratio_km_7_vs_prev=2.5),
+        ]
+        r = self.contrato(filas, [("ctr-a", 0.7), ("ctr-b", 0.2), ("ctr-c", 0.3)])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.sin_ids(r)
+        archivo = self.leer("corrida_contrato.json")["archivo"]
+        self.assertEqual(archivo["datos_hasta"], "2026-06-15")
+        a, b, c = archivo["predicciones"]
+        self.assertNotIn("datos_hasta", a)
+        self.assertEqual((a["confianza"], a["dias_con_senal"]), ("media", 5))
+        self.assertEqual(
+            a["indicadores"],
+            {"dias_observados": 7, "dias_sin_movimiento": None, "uso_relativo": 0.7, "pagos_a_tiempo": 3, "pagos_evaluados": 4, "variacion_dias_pago": None},
+        )
+        self.assertEqual(
+            a["evidencias"],
+            [
+                {"senal": "dias_trabajados_7d", "valor": 4.0, "unidad": "dias"},
+                {"senal": "km_por_dia", "valor": 70.0, "habitual": 100.0, "unidad": "km"},
+                {"senal": "dias_atraso_mayor", "valor": 3.0, "unidad": "dias"},
+                {"senal": "cuotas_abiertas", "valor": 1.0, "unidad": "cuotas"},
+                {"senal": "cuotas_puntuales_seguidas", "valor": 2.0, "unidad": "cuotas"},
+            ],
+        )
+        self.assertEqual((b["dias_con_senal"], b["confianza"], b["evidencias"]), (None, "baja", []))
+        self.assertEqual((b["indicadores"]["dias_observados"], b["indicadores"]["uso_relativo"]), (None, None))
+        self.assertEqual(c["indicadores"]["uso_relativo"], 2.5)
+        self.assertNotIn("habitual", c["evidencias"][1])
+        contratos = {x["id_contrato"]: x for x in self.leer("contratos.json")["contratos"]}
+        self.assertEqual((contratos["ctr-a"]["fecha_estado"], contratos["ctr-a"]["dias_atraso"]), ("2026-06-15", 3))
+
+    def test_contrato_fuga_y_descarte_de_gps(self):
+        filas = [fila_contrato("ctr-a", corte="2026-06-16")]
+        for gps in ("si", "no"):
+            r = self.contrato(filas, [("ctr-a", 0.5)], gps)
+            self.assertEqual(r.returncode, 2, gps)
+            self.sin_ids(r)
+        self.sin_archivos()
+        res = self.en_proceso(self.args(self.tabla(filas), self.csv(["id_contrato", "probabilidad"], [("ctr-a", 0.5)]), "contrato", "no", ["--perfil", "notebook"]))
+        self.assertEqual((res.gps_descartado, res.fugas), (1, 1))
+
+    def test_claves_configurables_y_validaciones(self):
+        filas = [{("ctr" if k == "id_contrato" else "nc" if k == "n_cuota" else "venc" if k == "fecha_venc" else k): v for k, v in f.items()} for f in
+                 [fila_cuota("ctr-a", 1, "2026-06-20")]]
+        p = self.csv(["id_contrato", "n_cuota", "fecha_vencimiento", "probabilidad"], PREDS_NB[:1])
+        r = self.correr(self.args(self.tabla(filas), p, extra=["--perfil", "notebook", "--gps-hasta", CORTE, "--features-col-contrato", "ctr",
+                                                              "--features-col-cuota", "nc", "--features-col-fecha", "venc"]))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        shutil.rmtree(self.salida)
+        # Sin las claves por defecto del perfil, la columna falta.
+        r = self.correr(self.args(self.tabla(filas), p, extra=["--perfil", "notebook", "--gps-hasta", CORTE]))
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("id_contrato", r.stderr)
+        # La cuota se busca por contrato, número y vencimiento.
+        r = self.cuota(preds=[("ctr-a", 1, "2026-06-21", 0.5)])
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("1 cuotas", r.stderr)
+        # Filas duplicadas y fecha de corte vacía.
+        self.assertEqual(self.cuota([fila_cuota("ctr-a", 1, "2026-06-20")] * 2, PREDS_NB[:1]).returncode, 1)
+        self.assertEqual(self.cuota([fila_cuota("ctr-a", 1, "2026-06-20", corte=None)], PREDS_NB[:1]).returncode, 1)
+        self.assertEqual(self.contrato([fila_contrato("ctr-a")] * 2, [("ctr-a", 0.5)]).returncode, 1)
+        self.sin_archivos()
+
+    def test_pipeline_sigue_siendo_el_perfil_por_defecto(self):
+        explicito = self.caso_cuota(extra=["--perfil", "pipeline"])
+        self.assertEqual(explicito.returncode, 0, explicito.stderr)
+        primero = self.leer("corrida_cuota.json")
+        otro = self.caso_cuota()
+        self.assertEqual(otro.returncode, 0, otro.stderr)
+        self.assertEqual(primero, self.leer("corrida_cuota.json"))
 
 
 class Funciones(unittest.TestCase):

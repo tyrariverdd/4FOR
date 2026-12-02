@@ -1,6 +1,6 @@
 {
   "name": "cobranza-preventiva-backend",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -9,6 +9,7 @@
     "db:local": "wrangler d1 migrations apply DB --local",
     "modelo:falso": "node scripts/modelo-falso.mjs",
     "integracion:demo": "python servicio_modelo/generar_demo.py --salida datos/demo",
+    "integracion:demo-notebook": "python servicio_modelo/generar_demo.py --salida datos/demo --perfil notebook",
     "integracion:servicio": "python servicio_modelo/servidor.py --config datos/demo/servicio.json",
     "dev:integracion": "wrangler d1 migrations apply DB --local --persist-to datos/estado-integracion && wrangler dev --persist-to datos/estado-integracion --var MODELO_MODO:api",
     "types": "wrangler types",

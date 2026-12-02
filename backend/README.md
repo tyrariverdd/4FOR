@@ -165,6 +165,46 @@ La clave del servicio debe ser la misma `MODELO_API_KEY` de `.dev.vars`. `python
 | `fuga_temporal` | Hay datos posteriores al vencimiento o al corte |
 | `datos_no_permitidos` | En modo demostración solo se aceptan ids `DEMO-*` |
 
+### Perfiles de features
+
+El convertidor y el servicio local aceptan dos formas de tabla de features, que se eligen con `--perfil` o con `"perfil"` en `servicio.json`:
+
+| Perfil | Origen |
+|---|---|
+| `pipeline` (por defecto) | Salida por lotes del pipeline |
+| `notebook` | Tablas de señales exportadas desde el notebook del modelo |
+
+Con el perfil `notebook` se exportan dos parquet, uno por contrato y otro por cuota. Cualquier columna adicional se ignora, y las de GPS pueden faltar o venir vacías.
+
+| Tabla | Columnas |
+|---|---|
+| Contrato (`senales_contrato.parquet`) | `id_contrato`, `fecha_corte`, `antiguedad_cuotas`, `atraso_actual`, `n_cuotas_abiertas`, `atraso_ultima`, `atraso_prom_4`, `pct_atraso_u_hist`, `pct_atraso_1_hist`, `racha_puntual`, `km_dia_7`, `km_dia_prev`, `dias_trab_7`, `pct_senal_7` (fracción de 0 a 1 de horas con señal en la semana), `ratio_km_7_vs_prev` (1 equivale a igual que antes) |
+| Cuota (`senales_cuota.parquet`) | `id_contrato`, `n_cuota`, `fecha_venc`, `fecha_corte`, las mismas columnas de pagos del contrato y, con el GPS anterior al vencimiento, `gps_dias`, `gps_dias_con_senal`, `gps_km_dia`, `gps_silencio_max_h` |
+
+Las predicciones siguen llegando en un CSV con columnas configurables. La `fecha_corte` de cada fila es la fecha de los datos de pagos. En el nivel cuota, `gps_hasta` indica el último día de GPS disponible (inclusive) y no puede ser posterior a la fecha de corte del nivel. Una cuota sin GPS antes del vencimiento (`gps_dias` en 0 o vacío) queda con confianza `baja`. El control de fuga temporal es el mismo del otro perfil.
+
+Exportación desde el notebook, a una carpeta ignorada por Git (por ejemplo `datos/`):
+
+```python
+prediccion.to_parquet("datos/senales_contrato.parquet", index=False)
+prediccion_c.join(salida_c.filter(regex="^gps_(dias|km|silencio)")).to_parquet("datos/senales_cuota.parquet", index=False)
+```
+
+`servicio.json` con el perfil `notebook` (ejemplo en `servicio_modelo/servicio.ejemplo.json`; el del otro perfil está en `servicio.pipeline.ejemplo.json`):
+
+```json
+{
+  "perfil": "notebook",
+  "version": "VERSION-DEL-MODELO",
+  "modelo_id": "notebook",
+  "modelo_usa_gps": true,
+  "contrato": { "features": "senales_contrato.parquet", "predicciones": "predicciones_contrato.csv", "fecha_corte": "AAAA-MM-DD" },
+  "cuota": { "features": "senales_cuota.parquet", "predicciones": "predicciones_cuota.csv", "fecha_corte": "AAAA-MM-DD", "gps_hasta": "AAAA-MM-DD" }
+}
+```
+
+Para ver el flujo completo con datos inventados, usa `npm run integracion:demo-notebook` en lugar de `npm run integracion:demo`. Con el convertidor: `--perfil notebook` y, en el nivel cuota, `--gps-hasta AAAA-MM-DD`.
+
 ### Archivo de resultados
 
 `scripts/convertir_modelo.py` transforma los resultados del modelo en los JSON que recibe la API. Se niega a escribir si detecta una posible fuga temporal y solo muestra conteos.

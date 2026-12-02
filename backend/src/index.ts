@@ -319,6 +319,6 @@ app.openapi(
   },
 );
 
-app.doc31("/api/openapi.json", { openapi: "3.1.0", info: { title: "Cobranza preventiva: API", version: "0.4.0" } });
+app.doc31("/api/openapi.json", { openapi: "3.1.0", info: { title: "Cobranza preventiva: API", version: "0.5.0" } });
 
 export default app satisfies ExportedHandler<Entorno>;

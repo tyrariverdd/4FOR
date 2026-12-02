@@ -2,6 +2,7 @@
 """Convierte la salida por lotes del equipo del modelo en los JSON que recibe la API.
 
 Entrada: un parquet de features y un CSV de predicciones (probabilidades).
+Perfiles de features: pipeline (por defecto) y notebook (tablas de señales exportadas del notebook del modelo).
 Salida (en --salida): contratos.json, cuotas.json (solo nivel cuota) y corrida_<nivel>.json.
 Corre en local, sin red. Requiere Python 3.10 o superior, pandas y pyarrow.
 
@@ -34,6 +35,13 @@ DIAS_SENAL = 7
 GPS = ("pct_silencio", "cambio_km", "dias_trab", "km_rec", "dias_sin_datos")
 NUMERICAS = GPS + ("n_hist", "nlate4", "n7_4", "n_abiertas", "max_abierta")
 UN_DIA = timedelta(days=1)
+PAGOS_NB = ("antiguedad_cuotas", "atraso_actual", "n_cuotas_abiertas", "atraso_ultima", "atraso_prom_4", "pct_atraso_u_hist", "pct_atraso_1_hist", "racha_puntual")
+GPS_NB_CONTRATO = ("km_dia_7", "km_dia_prev", "dias_trab_7", "pct_senal_7", "ratio_km_7_vs_prev")
+GPS_NB_CUOTA = ("gps_dias", "gps_dias_con_senal", "gps_km_dia", "gps_silencio_max_h")
+COLUMNAS_PERFIL = {
+    "pipeline": ("contrato", "n_cuota", "fecha_esp"),
+    "notebook": ("id_contrato", "n_cuota", "fecha_venc"),
+}
 
 
 class ErrorEntrada(Exception):
@@ -128,6 +136,8 @@ def fecha_arg(texto: str, nombre: str) -> date:
 
 # ---------- Lectura ----------
 def leer_features(a) -> list:
+    if getattr(a, "perfil", "pipeline") == "notebook":
+        return leer_features_notebook(a)
     try:
         df = pd.read_parquet(a.features)
     except Exception:
@@ -162,6 +172,57 @@ def leer_features(a) -> list:
         claves = [(f["contrato"], f["n"]) for f in filas if f["n"] is not None]
         if len(set(claves)) != len(claves):
             raise ErrorEntrada("Hay filas de features duplicadas (mismo contrato y número de cuota)")
+    return filas
+
+
+def resolver_columnas(a) -> None:
+    """Completa las columnas de claves de features según el perfil."""
+    por_defecto = COLUMNAS_PERFIL[getattr(a, "perfil", "pipeline")]
+    for atributo, valor in zip(("features_col_contrato", "features_col_cuota", "features_col_fecha"), por_defecto):
+        if getattr(a, atributo, None) is None:
+            setattr(a, atributo, valor)
+
+
+def clave_features(a, f: dict) -> tuple:
+    """Clave de una fila de features o de predicciones: contrato, o contrato y cuota (con vencimiento en el perfil notebook)."""
+    if a.nivel == "contrato":
+        return (f["contrato"],)
+    if getattr(a, "perfil", "pipeline") == "notebook":
+        return (f["contrato"], f["n"], f["fecha"])
+    return (f["contrato"], f["n"])
+
+
+def leer_features_notebook(a) -> list:
+    try:
+        df = pd.read_parquet(a.features)
+    except Exception:
+        raise ErrorEntrada("No se pudo leer el archivo de features") from None
+    cols = set(df.columns)
+    cuota = a.nivel == "cuota"
+    claves = [a.features_col_contrato] + ([a.features_col_cuota, a.features_col_fecha] if cuota else [])
+    faltan = [c for c in [*claves, "fecha_corte"] if c not in cols]
+    if faltan:
+        raise ErrorEntrada("Faltan columnas en features: " + ", ".join(faltan))
+    numericas = PAGOS_NB + (GPS_NB_CUOTA if cuota else GPS_NB_CONTRATO)
+    datos = {c: df[c].tolist() for c in dict.fromkeys([*claves, "fecha_corte", *numericas]) if c in cols}
+    filas = []
+    for i in range(len(df)):
+        t = a_fecha(datos["fecha_corte"][i], "fecha_corte")
+        if t is None:
+            raise ErrorEntrada("Hay fechas vacías en fecha_corte")
+        fila = {"contrato": a_id(datos[a.features_col_contrato][i]), "n": None, "fecha": None, "T": t, "T_gps": None}
+        if cuota:
+            fila["n"] = a_n_cuota(datos[a.features_col_cuota][i])
+            fila["fecha"] = a_fecha(datos[a.features_col_fecha][i], a.features_col_fecha)
+            if fila["fecha"] is None:
+                raise ErrorEntrada(f"Hay fechas vacías en {a.features_col_fecha}")
+        for c in numericas:
+            fila[c] = a_numero(datos[c][i], c) if c in datos else None
+        fila["max_abierta"] = fila["atraso_actual"]
+        filas.append(fila)
+    llaves = [clave_features(a, f) for f in filas]
+    if len(set(llaves)) != len(llaves):
+        raise ErrorEntrada("Hay filas de features duplicadas")
     return filas
 
 
@@ -262,6 +323,89 @@ def derivar(r: dict, corte: date, venc, usa_gps: bool) -> dict:
     }
 
 
+def derivar_notebook(r: dict, corte: date, venc, usa_gps: bool, gps_hasta) -> dict:
+    """Indicadores, evidencias y fecha de datos de una fila de las tablas del notebook."""
+    t = r["T"]
+    cuota = venc is not None
+    g = {k: r.get(k) for k in (GPS_NB_CUOTA if cuota else GPS_NB_CONTRATO)}
+    descartada = False
+    # En cuotas, la ventana de GPS del notebook ya termina el día anterior al vencimiento: nunca lo alcanza,
+    # así que se conserva aunque el modelo no use GPS. En contratos se descarta lo posterior a la fecha de corte.
+    if not usa_gps and not cuota and t > corte and any(v is not None for v in g.values()):
+        g = {k: None for k in g}
+        descartada = True
+
+    observados = senal = cobertura = uso = None
+    hasta = t
+    if cuota:
+        if g["gps_dias"] is not None and g["gps_dias"] > 0:
+            observados = int(g["gps_dias"])
+            if g["gps_dias_con_senal"] is not None:
+                senal = min(observados, max(0, int(g["gps_dias_con_senal"])))
+                cobertura = senal / observados
+            hasta = max(t, min(venc - UN_DIA, gps_hasta))
+        else:
+            g = {k: None for k in g}
+    else:
+        pct = None if g["pct_senal_7"] is None else min(1.0, max(0.0, g["pct_senal_7"]))
+        if pct is not None:
+            observados = DIAS_SENAL
+            senal = min(DIAS_SENAL, max(0, int(math.floor(DIAS_SENAL * pct + 0.5))))
+            cobertura = pct
+        if g["ratio_km_7_vs_prev"] is not None:
+            uso = round(max(0.0, g["ratio_km_7_vs_prev"]), 6)
+    confianza = "baja"
+    if cobertura is not None:
+        confianza = "alta" if cobertura >= 0.8 else "media" if cobertura >= 0.6 else "baja"
+
+    pagos_evaluados = None if r["antiguedad_cuotas"] is None else max(0, min(4, int(r["antiguedad_cuotas"])))
+    pagos_a_tiempo = None
+    if pagos_evaluados is not None and r["pct_atraso_1_hist"] is not None:
+        puntual = 1 - min(1.0, max(0.0, r["pct_atraso_1_hist"]))
+        pagos_a_tiempo = min(pagos_evaluados, max(0, int(math.floor(pagos_evaluados * puntual + 0.5))))
+
+    evidencias = []
+
+    def agregar(senal_id: str, valor, unidad: str, habitual=None, omitir_cero: bool = False):
+        if valor is None or not math.isfinite(valor):
+            return
+        v = r2(valor)
+        if omitir_cero and v == 0:
+            return
+        e = {"senal": senal_id, "valor": v}
+        if habitual is not None and math.isfinite(habitual):
+            e["habitual"] = r2(habitual)
+        e["unidad"] = unidad
+        evidencias.append(e)
+
+    if cuota:
+        agregar("km_por_dia", g["gps_km_dia"], "km")
+        agregar("dias_con_senal", None if senal is None else float(senal), "dias")
+    else:
+        agregar("dias_trabajados_7d", g["dias_trab_7"], "dias")
+        previo = g["km_dia_prev"]
+        agregar("km_por_dia", g["km_dia_7"], "km", previo if previo is not None and previo > 0 else None)
+    agregar("dias_atraso_mayor", r["atraso_actual"], "dias", omitir_cero=True)
+    agregar("cuotas_abiertas", r["n_cuotas_abiertas"], "cuotas", omitir_cero=True)
+    agregar("cuotas_puntuales_seguidas", r["racha_puntual"], "cuotas", omitir_cero=True)
+
+    return {
+        "hasta": hasta,
+        "descartada": descartada,
+        "confianza": confianza,
+        "dias_con_senal": senal,
+        "evidencias": evidencias[:10],
+        "indicadores": {
+            "dias_observados": observados,
+            "dias_sin_movimiento": None,
+            "uso_relativo": uso,
+            "pagos_a_tiempo": pagos_a_tiempo,
+            "pagos_evaluados": pagos_evaluados,
+            "variacion_dias_pago": None,
+        },
+    }
+
+
 def atraso(filas: list) -> int:
     """max_abierta como entero >= 0; sin dato cuenta como 0."""
     valores = [f["max_abierta"] for f in filas if f["max_abierta"] is not None]
@@ -278,6 +422,16 @@ def hay_fuga(hasta, corte: date, venc) -> bool:
 def construir(a) -> Resultado:
     corte = fecha_arg(a.fecha_corte, "--fecha-corte")
     usa_gps = a.modelo_usa_gps == "si"
+    notebook = getattr(a, "perfil", "pipeline") == "notebook"
+    gps_hasta = None
+    if notebook and a.nivel == "cuota":
+        if not getattr(a, "gps_hasta", None):
+            raise ErrorEntrada("El perfil notebook en nivel cuota necesita --gps-hasta")
+        gps_hasta = fecha_arg(a.gps_hasta, "--gps-hasta")
+        if gps_hasta > corte:
+            raise ErrorEntrada("--gps-hasta no puede ser posterior a --fecha-corte")
+    elif getattr(a, "gps_hasta", None):
+        raise ErrorEntrada("--gps-hasta solo existe en el perfil notebook, nivel cuota")
     features = leer_features(a)
     preds = leer_predicciones(a)
     res = Resultado()
@@ -305,11 +459,11 @@ def construir(a) -> Resultado:
             elegidas[p["contrato"]] = cercanas[0]
         usadas = list(elegidas.values())
     else:
-        indice = {(f["contrato"], f["n"]): f for f in features}
-        faltan = sum(1 for p in preds if (p["contrato"], p["n"]) not in indice)
+        indice = {clave_features(a, f): f for f in features}
+        faltan = sum(1 for p in preds if clave_features(a, p) not in indice)
         if faltan:
             raise ErrorEntrada(f"Hay {faltan} cuotas de predicciones que no están en features")
-        usadas = [indice[(p["contrato"], p["n"])] for p in preds]
+        usadas = [indice[clave_features(a, p)] for p in preds]
     res.filas_no_usadas = len(features) - len(usadas)
 
     # Renombrado estable (solo para pruebas con datos inventados): orden alfabético de todos los contratos de features.
@@ -331,10 +485,10 @@ def construir(a) -> Resultado:
             r = elegidas[c]
             venc = None
         else:
-            r = indice[(c, p["n"])]
+            r = indice[clave_features(a, p)]
             venc = p["fecha"]
         usadas_por_contrato.setdefault(c, []).append(r)
-        d = derivar(r, corte, venc, usa_gps)
+        d = derivar_notebook(r, corte, venc, usa_gps, gps_hasta) if notebook else derivar(r, corte, venc, usa_gps)
         res.gps_descartado += d["descartada"]
         if hay_fuga(d["hasta"], corte, venc):
             res.fugas += 1
@@ -428,9 +582,11 @@ def crear_parser() -> argparse.ArgumentParser:
     p.add_argument("--col-contrato", default="id_contrato", help="Columna de contrato en predicciones")
     p.add_argument("--col-cuota", default=None, help="Columna del número de cuota en predicciones (solo nivel cuota; por defecto n_cuota)")
     p.add_argument("--col-fecha", default=None, help="Columna del vencimiento en predicciones (solo nivel cuota; por defecto fecha_vencimiento)")
-    p.add_argument("--features-col-contrato", default="contrato")
-    p.add_argument("--features-col-cuota", default="n_cuota")
-    p.add_argument("--features-col-fecha", default="fecha_esp")
+    p.add_argument("--perfil", choices=["pipeline", "notebook"], default="pipeline", help="Forma de las tablas de features (por defecto pipeline)")
+    p.add_argument("--gps-hasta", default=None, help="AAAA-MM-DD: último día de GPS disponible, inclusive (perfil notebook, nivel cuota)")
+    p.add_argument("--features-col-contrato", default=None, help="Por defecto contrato (pipeline) o id_contrato (notebook)")
+    p.add_argument("--features-col-cuota", default=None, help="Por defecto n_cuota")
+    p.add_argument("--features-col-fecha", default=None, help="Por defecto fecha_esp (pipeline) o fecha_venc (notebook)")
     p.add_argument("--prefijo-demo", nargs="?", const="DEMO", default=None, help="Renombra los ids a PREFIJO-0001... (solo para datos inventados)")
     return p
 
@@ -438,6 +594,11 @@ def crear_parser() -> argparse.ArgumentParser:
 def validar_argumentos(p: argparse.ArgumentParser, a: argparse.Namespace) -> None:
     if a.nivel == "contrato" and (a.col_cuota is not None or a.col_fecha is not None):
         p.error("--col-cuota y --col-fecha solo existen en el nivel cuota")
+    if a.perfil == "notebook" and a.nivel == "cuota" and a.gps_hasta is None:
+        p.error("--gps-hasta es obligatorio con --perfil notebook y --nivel cuota")
+    if a.gps_hasta is not None and not (a.perfil == "notebook" and a.nivel == "cuota"):
+        p.error("--gps-hasta solo existe con --perfil notebook y --nivel cuota")
+    resolver_columnas(a)
     a.col_cuota = a.col_cuota or "n_cuota"
     a.col_fecha = a.col_fecha or "fecha_vencimiento"
     if not 1 <= len(a.modelo_id) <= 60:
