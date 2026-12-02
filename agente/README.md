@@ -62,7 +62,23 @@ const agente = new Agente({ env });              // env = bindings del Worker (G
 const gestion = await agente.gestionar(alerta);  // alerta = una fila de alertas (objeto)
 ```
 - Solo reglas locales (no sale nada a ninguna IA): `AGENTE_CADENA=""`.
-- Pruebas (23, sin internet): `node --experimental-strip-types --test agente.test.ts` (Node 22.6+) o `bun test agente.test.ts`.
+
+### Para el backend: `gestionarCaso` (el LLM solo elige entre las acciones que permite el protocolo)
+```ts
+const g = await agente.gestionarCaso({
+  alerta,                                         // la fila con las senales
+  acciones_permitidas: ["recordatorio", "mensaje_apoyo"],   // las calcula el backend, en orden de preferencia
+  textos_prohibidos: reglas.textos_prohibidos,    // opcional
+  max_caracteres_mensaje: reglas.max_caracteres_mensaje,    // opcional
+});
+// g.accion (siempre una de las permitidas), g.mensaje, g.explicacion, g.urgencia, g.es_interna, g.modelo_usado
+```
+- Si la IA propone una accion que no esta en `acciones_permitidas`, se descarta y responde la siguiente IA o, al final, las reglas locales (la primera permitida).
+- Las acciones internas (`evaluar_pausa`, `revision_tecnica`, `revision_humana`, `asignar_gestor`, `no_contactar`) llevan el **mensaje vacio** y no contactan al cliente. Si todas las permitidas son internas, ni siquiera se llama a una IA.
+- El mensaje al cliente nunca menciona GPS, senal, rastreador, kilometros, uso del vehiculo, probabilidad ni dias de atraso; no lleva cifras ni enlaces y respeta `textos_prohibidos` y el largo maximo. Si la IA lo incumple, se rechaza.
+- `explicacion` es un texto para el gestor; el `motivo` del backend lo sigue definiendo el modelo.
+- `gestionar()` (las 8 acciones, para la demo y el examen) no cambia y sigue identico a `agente.py`. `gestionarCaso` solo existe en TypeScript.
+- Pruebas (34, sin internet): `node --experimental-strip-types --test agente.test.ts` (Node 22.6+) o `bun test agente.test.ts`.
 - Si cambias una instruccion o regla, cambiala en `agente.py` **y** en `agente.ts`: la prueba "version de las instrucciones" avisa si quedan distintos.
 
 ## Para el backend
