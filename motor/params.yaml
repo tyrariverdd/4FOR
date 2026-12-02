@@ -1,0 +1,36 @@
+# Parámetros del motor semanal. Lo que cambia entre la demo y producción es solo `corrida.fuente`.
+corrida:
+  fuente: sintetica          # sintetica | archivos | api
+  fecha_datos: auto          # auto = domingo más reciente (hora de Lima) | AAAA-MM-DD
+  semanas_historia: 10       # cuotas con vencimiento en las últimas 10 semanas, como el Excel del reto
+  pct_alerta: 0.20           # fracción de mayor riesgo que se marca (igual que el reto)
+
+artefactos:
+  carpeta: artefactos        # modelo_contrato.joblib, modelo_cuota.joblib y ficha.json (sección 17 del notebook)
+
+sintetica:
+  calibracion: artefactos/calibracion.json
+  n_contratos: 500
+  semilla: 2026
+  inicio: "2026-08-31"
+  prefijo_ids: DEMO          # el backend desplegado (DATOS=ficticios) solo acepta ids DEMO-
+
+archivos:                    # exportación semanal en el formato del reto
+  carpeta: datos/entrada
+  cuotas: cuotas_pagos.xlsx
+  gps: gps_diario.parquet
+
+api:                         # sistemas de Millennium (plantilla en motor/fuentes.py)
+  env_url_cuotas: MILLENNIUM_CUOTAS_URL
+  env_url_gps: MILLENNIUM_GPS_URL
+  env_token: MILLENNIUM_TOKEN
+
+publicacion:
+  modelo_id: motor-4for
+  convertidor: ../backend/scripts   # mismo convertidor que usa el backend
+  fragmentos: 16                    # predicciones agrupadas por hash del id
+  carpeta: salida/publicacion
+
+entrenamiento:                      # reentrenamiento mensual con el notebook (champion/challenger)
+  modo: reproducir                  # reproducir | buscar
+  tolerancia_recall: 0.02           # el retador reemplaza al vigente si no pierde más que esto en el corte reservado

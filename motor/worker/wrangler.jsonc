@@ -1,0 +1,14 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "motor-4for",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "observability": { "enabled": true },
+  // Predicciones precalculadas por el pipeline semanal. Al desplegar, reemplazar por el id que devuelve:
+  //   npx wrangler kv namespace create DATOS
+  "kv_namespaces": [{ "binding": "DATOS", "id": "00000000000000000000000000000000" }],
+  "vars": {
+    "MODELO_ID": "motor-4for"
+  }
+  // Secreto (no va en este archivo): npx wrangler secret put MODELO_API_KEY
+}
