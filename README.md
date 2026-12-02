@@ -14,7 +14,7 @@ No hay que instalar ni correr nada: la interfaz está en Vercel y el backend, el
 
 1. Abrir el enlace.
 2. Iniciar sesión con el usuario `jurado4for` y la clave `Cobranza-Demo-2026!x` (solo para esta demo; se desactivan al terminar la evaluación).
-3. Si la bandeja está vacía o aparece «Las reglas cambiaron», pulsar **Actualizar** para traer las predicciones del motor.
+3. Si la bandeja está vacía, pulsar **Sincronizar modelo** para traer las predicciones del motor.
 4. Abrir un caso y pulsar **Agente**: se muestran el motivo, la acción que permite el protocolo y, si corresponde, el mensaje para el titular. La persona aprueba o descarta con un comentario.
 
 La demo usa solo datos sintéticos (ids `DEMO-`): muestra el flujo completo, no la calidad del modelo. La calidad se midió con datos reales en local (ver «Resultados del modelo»); esos datos nunca salen de la máquina.
