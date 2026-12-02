@@ -1,0 +1,10 @@
+# Datos confidenciales (Ley 29733) y claves: NUNCA al repositorio
+data/
+datos/
+.env
+.env.txt
+__pycache__/
+*.parquet
+*.csv
+# Este ejemplo (sintetico, sin datos reales) SI se versiona, lo usan las pruebas
+!fichas_ejemplo.json
