@@ -127,6 +127,9 @@ export const PropuestaAgente = z.strictObject({
   mensaje: z.string().max(1000),
   evidencias_usadas: z.array(z.string()).max(10),
 });
+export const PROVEEDORES = ["gemini", "groq", "deepseek", "openrouter"] as const;
+export const RESULTADOS_INTENTO = ["ok", "sin_clave", "tiempo_agotado", "limite_alcanzado", "error", "respuesta_invalida", "rechazada_por_verificador", "ubicacion_no_soportada"] as const;
+export const IntentoAgente = z.strictObject({ proveedor: z.enum(PROVEEDORES), resultado: z.enum(RESULTADOS_INTENTO) });
 export const Analisis = PropuestaAgente.extend({
   id: z.string(),
   id_contrato: z.string(),
@@ -137,6 +140,8 @@ export const Analisis = PropuestaAgente.extend({
   complementaria: z.literal("revision_tecnica").nullable().describe("Gestión adicional cuando el motivo es sin_senal y la acción es otra"),
   origen: z.enum(["mock", "api", "plantilla"]),
   aviso: z.string().nullable(),
+  proveedor: z.enum(PROVEEDORES).nullable().describe("Proveedor de IA que respondió; null con el agente simulado o la plantilla"),
+  intentos: z.array(IntentoAgente).describe("Proveedores probados, en orden, con su resultado"),
   creado_en: z.string(),
 }).openapi("Analisis");
 
@@ -288,6 +293,8 @@ export type PeticionCuotas = z.infer<typeof PeticionCuotas>;
 export type PrediccionModelo = z.infer<typeof PrediccionModelo>;
 export type PrediccionCuota = z.infer<typeof PrediccionCuota>;
 export type PropuestaAgente = z.infer<typeof PropuestaAgente>;
+export type Proveedor = (typeof PROVEEDORES)[number];
+export type IntentoAgente = z.infer<typeof IntentoAgente>;
 export type Contrato = z.infer<typeof Contrato>;
 export type Cuota = z.infer<typeof Cuota>;
 export type Corrida = z.infer<typeof Corrida>;

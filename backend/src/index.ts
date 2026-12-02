@@ -252,7 +252,7 @@ app.openapi(
 app.openapi(
   createRoute({
     method: "post", path: "/api/v1/contratos/{id}/analisis", tags: ["Agente"], summary: "Propone una gestión para revisión humana",
-    description: "Reutiliza el análisis vigente si existe. Si la IA falla, origen=plantilla y aviso indica la causa.",
+    description: "Reutiliza el análisis vigente si existe. Prueba los proveedores de IA en el orden de la cadena; si todos fallan, origen=plantilla y aviso indica la causa.",
     request: { params }, responses: { 200: json(E.Analisis, "Propuesta"), ...errores },
   }),
   async (c) => c.json(await datos.analizar(c.env, c.req.valid("param").id, () => limitar(c.env.LIMITE_COSTOSO, "analisis")), 200),
@@ -319,6 +319,6 @@ app.openapi(
   },
 );
 
-app.doc31("/api/openapi.json", { openapi: "3.1.0", info: { title: "Cobranza preventiva: API", version: "0.5.0" } });
+app.doc31("/api/openapi.json", { openapi: "3.1.0", info: { title: "Cobranza preventiva: API", version: "0.6.0" } });
 
 export default app satisfies ExportedHandler<Entorno>;

@@ -21,13 +21,21 @@ export interface Entorno {
   MODELO_API_URL: string;
   AGENTE_MODO: string;
   GEMINI_MODELO: string;
-  GEMINI_AUTORIZADO_DATOS_REALES: string;
+  GEMINI_AUTORIZADO_DATOS_REALES?: string;
+  AGENTE_AUTORIZADO_DATOS_REALES?: string;
+  AGENTE_CADENA?: string;
+  AGENTE_MODELO_GROQ?: string;
+  AGENTE_MODELO_DEEPSEEK?: string;
+  AGENTE_MODELO_OPENROUTER?: string;
   GPS_MODO: string;
   DEMO_USUARIO?: string;
   DEMO_CLAVE?: string;
   SESSION_SECRET?: string;
   MODELO_API_KEY?: string;
   GEMINI_API_KEY?: string;
+  GROQ_API_KEY?: string;
+  DEEPSEEK_API_KEY?: string;
+  OPENROUTER_API_KEY?: string;
 }
 
 /** Lee una variable con valores cerrados: un valor mal escrito falla, nunca cae en mock. */

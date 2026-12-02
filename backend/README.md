@@ -7,7 +7,7 @@ Corre en Cloudflare Workers con TypeScript, Hono y D1. Incluye datos de demostra
 ```text
 Navegador → Vercel (reenvía /api/*) → Worker ─┬→ D1
                                               ├→ Modelo  (simulado | API | archivo)
-                                              └→ Agente  (simulado | Gemini | plantilla)
+                                              └→ Agente  (simulado | cadena de proveedores | plantilla)
 ```
 
 ## Qué hace
@@ -220,6 +220,25 @@ npx wrangler d1 migrations apply DB --local --persist-to datos/estado
 npx wrangler d1 execute DB --local --persist-to datos/estado --yes --file scripts/quitar-demo.sql
 ```
 
+## Agente
+
+El agente propone el motivo, la acción y un mensaje para que una persona los revise; nunca ejecuta nada. Con `AGENTE_MODO=api` prueba los proveedores de `AGENTE_CADENA` en orden (por defecto solo `gemini`) y usa la primera propuesta que pasa el verificador. Si un proveedor falla (red, tiempo, límite de uso, error del servicio, respuesta inválida o propuesta rechazada tras una corrección), pasa al siguiente. Si todos fallan, usa la plantilla fija y lo avisa con `origen: plantilla`. Un proveedor sin clave se salta.
+
+| Proveedor | Cómo trabaja | Modelo (variable y valor por defecto) | Secreto |
+|---|---|---|---|
+| `gemini` | Consulta herramientas (predicción, señal, política) y entrega el análisis | `GEMINI_MODELO` | `GEMINI_API_KEY` |
+| `groq` | Un mensaje con el contexto del caso; responde JSON | `AGENTE_MODELO_GROQ` = `openai/gpt-oss-120b` | `GROQ_API_KEY` |
+| `deepseek` | Igual que `groq` | `AGENTE_MODELO_DEEPSEEK` = `deepseek-chat` | `DEEPSEEK_API_KEY` |
+| `openrouter` | Igual que `groq` | `AGENTE_MODELO_OPENROUTER` = `meta-llama/llama-3.3-70b-instruct:free` | `OPENROUTER_API_KEY` |
+
+Ejemplo: `AGENTE_CADENA=gemini,groq,deepseek`. Un nombre desconocido produce un error de configuración (503). La cadena completa tiene 45 segundos y cada proveedor recibe como máximo 15; no hay reintentos de red ni se siguen redirecciones. Con `groq`, `deepseek` y `openrouter` hay un único reintento en el mismo proveedor, enviando los errores del verificador.
+
+Cada análisis incluye `proveedor` (quién respondió; `null` con el agente simulado o la plantilla) e `intentos` (cada proveedor probado, en orden, con su resultado: `ok`, `sin_clave`, `tiempo_agotado`, `limite_alcanzado`, `error`, `respuesta_invalida`, `rechazada_por_verificador` o `ubicacion_no_soportada`). Cuando se usa la plantilla, `aviso` trae el código de la última falla. Los análisis anteriores se leen con `proveedor: null` e `intentos: []`.
+
+Con `DATOS=reales`, ningún proveedor recibe datos sin `AGENTE_AUTORIZADO_DATOS_REALES=si` (`GEMINI_AUTORIZADO_DATOS_REALES=si` sigue valiendo). Ningún proveedor recibe el identificador del contrato.
+
+La carpeta `agente/` del repositorio contiene la versión por lotes en Python.
+
 ## Frontend
 
 En Vercel, reenviar `/api/*` al Worker con `vercel.json`:
@@ -258,9 +277,9 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 | Conexión | Variables | Secreto |
 |---|---|---|
 | Modelo | `MODELO_MODO=api`, `MODELO_API_URL` (https) | `MODELO_API_KEY` |
-| Gemini | `AGENTE_MODO=api`, `GEMINI_MODELO` | `GEMINI_API_KEY` |
+| Agente | `AGENTE_MODO=api`, `AGENTE_CADENA`, modelos (ver «Agente») | `GEMINI_API_KEY`, `GROQ_API_KEY`, `DEEPSEEK_API_KEY`, `OPENROUTER_API_KEY` |
 
-Un modo mal escrito o un secreto faltante produce un error; el sistema nunca cambia a datos simulados sin avisar. Si Gemini no responde, se usa una plantilla marcada como `origen: plantilla`.
+Un modo mal escrito o un secreto faltante produce un error; el sistema nunca cambia a datos simulados sin avisar. Si ningún proveedor responde, se usa una plantilla marcada como `origen: plantilla`.
 
 El servicio local solo es accesible desde la misma computadora. Un Worker desplegado en la nube se conecta al modelo por una URL https.
 
@@ -269,7 +288,7 @@ El servicio local solo es accesible desde la misma computadora. Un Worker desple
 - Los datos reales nunca se incluyen en el repositorio: `datos/`, CSV, Excel y parquet están en `.gitignore`.
 - En modo demostración (`DATOS=ficticios`) solo se aceptan ids `DEMO-*`; así se configura el despliegue público.
 - `DATOS=reales` se usa solo en local y con autorización del dueño de los datos.
-- Gemini no recibe el identificador del contrato ni conserva la conversación, y no se activa con datos reales sin autorización explícita.
+- Los proveedores de IA no reciben el identificador del contrato, Gemini no conserva la conversación y ninguno se activa con datos reales sin autorización explícita (`AGENTE_AUTORIZADO_DATOS_REALES`).
 - Sesión con cookie `HttpOnly` y `SameSite=Strict`, límite de intentos y claves solo como secretos.
 - Al terminar, borra `datos/`, `.wrangler/` y cualquier copia local.
 

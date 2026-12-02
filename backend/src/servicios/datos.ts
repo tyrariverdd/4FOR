@@ -1,5 +1,5 @@
 import { ErrorApp, exigirIdsPermitidos, type Entorno } from "../entorno";
-import { modoAgente, plantilla, proponer } from "../conectores/agente";
+import { cadenaAgente, modoAgente, proponer } from "../conectores/agente";
 import { modoModelo, predecir, predecirCuotas, validarRespuesta, validarRespuestaCuotas } from "../conectores/modelo";
 import {
   Reglas, requiereAutorizacion,
@@ -368,8 +368,11 @@ interface FilaAnalisis {
   creado_en: string;
 }
 const aAnalisis = (f: FilaAnalisis): Analisis => {
-  const x = JSON.parse(f.contenido) as PropuestaAgente & { aviso: string | null };
+  const x = JSON.parse(f.contenido) as PropuestaAgente & { aviso: string | null; proveedor?: Analisis["proveedor"]; intentos?: Analisis["intentos"] };
   return {
+    // Los análisis anteriores a la cadena de proveedores no traen estos campos.
+    proveedor: null,
+    intentos: [],
     id: f.id,
     corrida_id: f.corrida_id,
     id_contrato: f.id_contrato,
@@ -436,18 +439,9 @@ export async function analizar(env: Entorno, id: string, antesDeLlamar: () => Pr
   const { probabilidad, confianza, dias_con_senal, motivo } = f;
   const prediccion: Prediccion = { probabilidad, confianza, dias_con_senal, motivo, evidencias: JSON.parse(f.evidencias) as PrediccionModelo["evidencias"] };
   const caso = { prediccion, producto: f.producto, dias_atraso: f.dias_atraso, reglas, contexto };
-  let origen: Analisis["origen"] = modo;
-  let aviso: string | null = null;
-  let x: PropuestaAgente;
-  try {
-    x = await proponer(env, caso);
-  } catch (e) {
-    if (!(e instanceof ErrorApp)) throw e;
-    const pista = (e.detalle as { pista?: string } | undefined)?.pista;
-    origen = "plantilla";
-    aviso = pista ? `${e.codigo}:${pista}` : e.codigo;
-    x = plantilla(caso);
-  }
+  // Una cadena mal escrita es un error de configuración: no se oculta con la plantilla.
+  if (modo === "api") cadenaAgente(env);
+  const { propuesta: x, origen, proveedor, intentos, aviso } = await proponer(env, caso);
   const errores = verificar(x, prediccion, reglas, contexto);
   if (errores.length) throw new ErrorApp(422, "sin_propuesta_valida", "Ninguna propuesta cumple las reglas vigentes; revisa el caso manualmente", errores);
   const fila: FilaAnalisis = {
@@ -456,7 +450,7 @@ export async function analizar(env: Entorno, id: string, antesDeLlamar: () => Pr
     id_contrato: id,
     reglas_version: version,
     origen,
-    contenido: JSON.stringify({ ...x, aviso }),
+    contenido: JSON.stringify({ ...x, aviso, proveedor, intentos }),
     creado_en: ahora(),
   };
   await db

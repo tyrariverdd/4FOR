@@ -25,9 +25,11 @@
     "MODELO_API_URL": "http://127.0.0.1:8001",
     // mock | api
     "AGENTE_MODO": "mock",
+    // Orden de los proveedores de IA, separados por coma: gemini, groq, deepseek, openrouter
+    "AGENTE_CADENA": "gemini",
     "GEMINI_MODELO": "gemini-3.5-flash-lite",
-    // si | no
-    "GEMINI_AUTORIZADO_DATOS_REALES": "no",
+    // si | no: aplica a todos los proveedores
+    "AGENTE_AUTORIZADO_DATOS_REALES": "no",
     // mock | apagado
     "GPS_MODO": "mock"
   }

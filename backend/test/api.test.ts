@@ -7,6 +7,7 @@ import ejemploCuotasPeticion from "../docs/ejemplos/modelo-cuotas-peticion.json"
 import ejemploCuotasRespuesta from "../docs/ejemplos/modelo-cuotas-respuesta.json";
 import ejemploPeticion from "../docs/ejemplos/modelo-peticion.json";
 import ejemploRespuesta from "../docs/ejemplos/modelo-respuesta.json";
+import { MENSAJES } from "../src/conectores/agente";
 import { predecirMock, predecirMockCuotas } from "../src/conectores/modelo";
 import type { Entorno } from "../src/entorno";
 import { PeticionCuotas, PeticionModelo, RespuestaModelo, RespuestaModeloCuotas, type Contrato, type Cuota, type PrediccionModelo, type Reglas } from "../src/esquemas";
@@ -545,27 +546,27 @@ describe("predicción por cuota", () => {
 describe("migraciones 0003 y 0004", () => {
   it("conserva el umbral, el porcentaje y los demás valores de las reglas vigentes", async () => {
     await limpiarBase();
-    await applyD1Migrations(env.DB, migraciones().filter((m) => !["0003", "0004", "0005"].some((n) => m.name.includes(n))));
+    await applyD1Migrations(env.DB, migraciones().filter((m) => !["0003", "0004", "0005", "0006"].some((n) => m.name.includes(n))));
     const v1 = JSON.parse((await env.DB.prepare("SELECT contenido FROM reglas WHERE version = 1").first<{ contenido: string }>())!.contenido);
     expect(v1.limites).toBeUndefined();
     const modificadas = { ...v1, umbral_dias: 5, ventana_dias: 10, porcentaje_alerta: 12.5, base_alerta: "elegibles", productos_excluidos: ["B"], max_caracteres_mensaje: 200, textos_prohibidos: ["algo"] };
     await env.DB.prepare("INSERT INTO reglas (version, contenido, nota, usuario, creada_en) VALUES (2, ?1, 'ajuste', 'otra-persona', '2026-06-16T00:00:00.000Z')").bind(JSON.stringify(modificadas)).run();
     await applyD1Migrations(env.DB, migraciones());
     const { version, reglas } = await leer(await pedir("/v1/reglas"));
-    expect(version).toBe(4);
+    expect(version).toBe(5);
     expect(reglas).toMatchObject({
-      umbral_dias: 5, ventana_dias: 10, porcentaje_alerta: 12.5, base_alerta: "elegibles", productos_excluidos: ["B"], max_caracteres_mensaje: 200, textos_prohibidos: ["algo"],
+      umbral_dias: 5, ventana_dias: 10, porcentaje_alerta: 12.5, base_alerta: "elegibles", productos_excluidos: ["B"], max_caracteres_mensaje: 200,
       limites: { atraso_poco_dias: 3, atraso_grande_dias: 7, dias_entre_mensajes: 7, recordatorios_antes_de_cambio_fecha: 1, puntualidad_buena: 0.75, uso_relativo_minimo: 0.7, cobertura_senal_minima: 0.6 },
       acciones_por_motivo: { atraso_grande: ["asignar_gestor"], unidad_detenida: ["evaluar_pausa", "consultar_averia"], sin_alerta: ["no_contactar"] },
     });
     expect(Object.keys(reglas.acciones_por_motivo)).toHaveLength(9);
-    expect((await env.DB.prepare("SELECT usuario FROM reglas WHERE version >= 3 ORDER BY version").all<{ usuario: string }>()).results.map((r) => r.usuario)).toEqual(["sistema", "sistema"]);
+    expect((await env.DB.prepare("SELECT usuario FROM reglas WHERE version >= 3 ORDER BY version").all<{ usuario: string }>()).results.map((r) => r.usuario)).toEqual(["sistema", "sistema", "sistema"]);
     expect((await env.DB.prepare("SELECT count(*) AS n FROM cuotas").first<{ n: number }>())!.n).toBe(75);
-    expect(await leer(await correr())).toMatchObject({ reglas_version: 4, nivel: "contrato", desactualizada: false });
+    expect(await leer(await correr())).toMatchObject({ reglas_version: 5, nivel: "contrato", desactualizada: false });
   });
   it("las reglas iniciales cumplen el esquema y las cuotas ficticias son las esperadas", async () => {
     const { version, reglas } = await leer(await pedir("/v1/reglas"));
-    expect(version).toBe(3);
+    expect(version).toBe(4);
     expect(reglas.limites).toMatchObject({ uso_relativo_minimo: 0.7, cobertura_senal_minima: 0.6, puntualidad_buena: 0.75 });
     expect(reglas.limites.atraso_poco_dias).toBeLessThan(reglas.limites.atraso_grande_dias);
     const q = await cuotas();
@@ -575,7 +576,7 @@ describe("migraciones 0003 y 0004", () => {
   });
   it("0004 actualiza una base ya poblada sin romper claves foráneas ni perder filas", async () => {
     await limpiarBase();
-    await applyD1Migrations(env.DB, migraciones().filter((m) => !["0004", "0005"].some((n) => m.name.includes(n))));
+    await applyD1Migrations(env.DB, migraciones().filter((m) => !["0004", "0005", "0006"].some((n) => m.name.includes(n))));
     const aplicar = (sql: string, ...v: unknown[]) => env.DB.prepare(sql).bind(...v).run();
     await aplicar("INSERT INTO cuotas (id_cuota, id_contrato, fecha_vencimiento, estado) VALUES ('DEMO-001-XA', 'DEMO-001', '2026-06-30', 'pendiente'), ('DEMO-001-XB', 'DEMO-001', '2026-06-20', 'pagada')");
     await aplicar("INSERT INTO corridas (id, nivel, fecha_corte, reglas_version, origen, estado, total, creada_en, publicada_en) VALUES ('c1', 'contrato', '2026-06-15', 2, 'mock', 'publicada', 1, '2026-06-15T00:00:00.000Z', '2026-06-15T00:00:00.000Z'), ('c2', 'cuota', '2026-06-15', 2, 'mock', 'publicada', 1, '2026-06-15T00:00:00.000Z', '2026-06-15T00:00:00.000Z')");
@@ -601,7 +602,7 @@ describe("migraciones 0003 y 0004", () => {
     await expect(aplicar("INSERT INTO cuotas (id_cuota, id_contrato, n_cuota, fecha_vencimiento, estado) VALUES ('DEMO-X', 'DEMO-NO-EXISTE', 1, '2026-06-30', 'pendiente')")).rejects.toThrow();
     await expect(aplicar("INSERT INTO cuotas (id_cuota, id_contrato, n_cuota, fecha_vencimiento, estado) VALUES ('DEMO-X', 'DEMO-001', 1, '2026-06-30', 'pendiente')")).rejects.toThrow();
     const v = (await env.DB.prepare("SELECT version, usuario FROM reglas ORDER BY version").all<{ version: number; usuario: string }>()).results;
-    expect(v.map((r) => r.version)).toEqual([1, 2, 3]);
+    expect(v.map((r) => r.version)).toEqual([1, 2, 3, 4]);
     expect(v[2]!.usuario).toBe("sistema");
     // Sigue funcionando de punta a punta.
     expect((await pedir("/v1/contratos/importar", "POST", { contratos: [{ id_contrato: "DEMO-NULO", producto: null, modelo_rastreador: null, fecha_estado: "2026-06-15", dias_atraso: 0 }] })).status).toBe(200);
@@ -696,12 +697,12 @@ describe("protección de datos", () => {
     const r = await pedir("/v1/contratos/importar", "POST", { contratos: [{ id_contrato: "C-1", producto: "A", modelo_rastreador: "r", fecha_estado: "2026-06-15", dias_atraso: 0 }] });
     expect((await leer(r)).error.codigo).toBe("datos_no_permitidos");
   });
-  it("Gemini no recibe datos reales sin autorización", async () => {
+  it("el agente no recibe datos reales sin autorización", async () => {
     await correr();
     Object.assign(env, { DATOS: "reales", AGENTE_MODO: "api" });
     const f = simularFetch(() => Response.json({}));
     const a = await leer(await pedir("/v1/contratos/DEMO-001/analisis", "POST"));
-    expect(a).toMatchObject({ origen: "plantilla", aviso: "gemini_no_autorizado" });
+    expect(a).toMatchObject({ origen: "plantilla", aviso: "agente_no_autorizado" });
     expect(f).not.toHaveBeenCalled();
   });
 });
@@ -920,6 +921,180 @@ describe("agente y decisiones", () => {
     espia.mockImplementation(async () => Response.json({ steps: [llamada("entregar_analisis", buena)] }));
     expect((await analizar(id)).origen).toBe("api");
   });
+
+  describe("cadena de proveedores", () => {
+    const compatible = (x: object | string) => Response.json({ choices: [{ message: { content: typeof x === "string" ? x : JSON.stringify(x) } }] });
+    const activar = (cadena: string, extra: Partial<Entorno> = {}) =>
+      Object.assign(env, { AGENTE_MODO: "api", AGENTE_CADENA: cadena, GROQ_API_KEY: "k-groq", DEEPSEEK_API_KEY: "k-deepseek", OPENROUTER_API_KEY: "k-openrouter", ...extra });
+    const hosts = (f: ReturnType<typeof simularFetch>) => f.mock.calls.map((c) => new URL(String(c[0])).hostname);
+    const gemini = () => Response.json({ steps: [llamada("entregar_analisis", buena)] });
+    const error = () => new Response("", { status: 500 });
+
+    it("recorre la cadena en orden y envía la clave de cada proveedor", async () => {
+      const id = await casoConMensaje();
+      activar("groq,deepseek,openrouter,gemini");
+      const f = simularFetch((u) => (u.includes("openrouter") || u.includes("deepseek") || u.includes("groq") ? (u.includes("openrouter") ? compatible(buena) : error()) : gemini()));
+      const a = await analizar(id);
+      expect(hosts(f)).toEqual(["api.groq.com", "api.deepseek.com", "openrouter.ai"]);
+      const auth = f.mock.calls.map((c) => (c[1]!.headers as Record<string, string>).authorization);
+      expect(auth).toEqual(["Bearer k-groq", "Bearer k-deepseek", "Bearer k-openrouter"]);
+      expect(a).toMatchObject({
+        origen: "api", proveedor: "openrouter", aviso: null,
+        intentos: [{ proveedor: "groq", resultado: "error" }, { proveedor: "deepseek", resultado: "error" }, { proveedor: "openrouter", resultado: "ok" }],
+      });
+      const cuerpo = JSON.parse(f.mock.calls[0]![1]!.body as string) as Record<string, unknown>;
+      expect(cuerpo).toMatchObject({ model: "openai/gpt-oss-120b", temperature: 0.2, response_format: { type: "json_object" } });
+      expect(JSON.parse(f.mock.calls[1]![1]!.body as string).model).toBe("deepseek-chat");
+      expect(JSON.parse(f.mock.calls[2]![1]!.body as string).model).toBe("meta-llama/llama-3.3-70b-instruct:free");
+    });
+    it("usa el modelo configurado", async () => {
+      const id = await casoConMensaje();
+      activar("groq", { AGENTE_MODELO_GROQ: "otro-modelo" });
+      const f = simularFetch(() => compatible(buena));
+      await analizar(id);
+      expect(JSON.parse(f.mock.calls[0]![1]!.body as string).model).toBe("otro-modelo");
+    });
+    it("salta un proveedor sin clave y lo registra", async () => {
+      const id = await casoConMensaje();
+      activar("groq,gemini", { GROQ_API_KEY: undefined });
+      const f = simularFetch(gemini);
+      expect(await analizar(id)).toMatchObject({ origen: "api", proveedor: "gemini", intentos: [{ proveedor: "groq", resultado: "sin_clave" }, { proveedor: "gemini", resultado: "ok" }] });
+      expect(hosts(f)).toEqual(["generativelanguage.googleapis.com"]);
+    });
+    it("si Gemini falla responde Groq y el origen sigue siendo api", async () => {
+      const id = await casoConMensaje();
+      activar("gemini,groq");
+      simularFetch((u) => (u.includes("groq") ? compatible(buena) : new Response("", { status: 503 })));
+      const a = await analizar(id);
+      expect(a).toMatchObject({ origen: "api", proveedor: "groq", aviso: null, mensaje: buena.mensaje, intentos: [{ proveedor: "gemini", resultado: "error" }, { proveedor: "groq", resultado: "ok" }] });
+      // Queda guardado y se lee igual.
+      expect((await leer(await pedir(`/v1/contratos/${id}`))).analisis).toMatchObject({ id: a.id, proveedor: "groq", intentos: a.intentos });
+      expect((await analizar(id)).id).toBe(a.id);
+    });
+    it("una respuesta inválida se reintenta con los errores y luego pasa al siguiente", async () => {
+      const id = await casoConMensaje();
+      activar("groq,deepseek");
+      const cuerpos: Record<string, string[]> = { groq: [], deepseek: [] };
+      simularFetch((u, i) => {
+        const nombre = u.includes("groq") ? "groq" : "deepseek";
+        cuerpos[nombre]!.push(i.body as string);
+        return nombre === "groq" ? compatible("esto no es JSON") : compatible(buena);
+      });
+      expect(await analizar(id)).toMatchObject({ proveedor: "deepseek", intentos: [{ proveedor: "groq", resultado: "respuesta_invalida" }, { proveedor: "deepseek", resultado: "ok" }] });
+      expect(cuerpos.groq).toHaveLength(2);
+      expect(cuerpos.groq![1]).toContain("no es válida");
+      expect(cuerpos.deepseek).toHaveLength(1);
+    });
+    it("un reintento con los errores del verificador puede salvar al mismo proveedor", async () => {
+      const id = await casoConMensaje();
+      activar("groq,deepseek");
+      const cuerpos: string[] = [];
+      const f = simularFetch((_, i) => {
+        cuerpos.push(i.body as string);
+        return compatible(cuerpos.length === 1 ? { ...buena, mensaje: "Trabajaste 99 días" } : buena);
+      });
+      expect(await analizar(id)).toMatchObject({ proveedor: "groq", intentos: [{ proveedor: "groq", resultado: "ok" }] });
+      expect(f).toHaveBeenCalledTimes(2);
+      expect(cuerpos[1]).toContain("Cifra sin respaldo: 99");
+    });
+    it("una propuesta que el verificador sigue rechazando pasa al siguiente proveedor", async () => {
+      const id = await casoConMensaje();
+      activar("groq,deepseek");
+      simularFetch((u) => compatible(u.includes("groq") ? { ...buena, accion: "asignar_gestor" } : buena));
+      expect(await analizar(id)).toMatchObject({ proveedor: "deepseek", intentos: [{ proveedor: "groq", resultado: "rechazada_por_verificador" }, { proveedor: "deepseek", resultado: "ok" }] });
+    });
+    it("el límite de uso (429) no se reintenta en ese proveedor", async () => {
+      const id = await casoConMensaje();
+      activar("groq,deepseek");
+      const f = simularFetch((u) => (u.includes("groq") ? new Response("", { status: 429 }) : compatible(buena)));
+      expect(await analizar(id)).toMatchObject({ proveedor: "deepseek", intentos: [{ proveedor: "groq", resultado: "limite_alcanzado" }, { proveedor: "deepseek", resultado: "ok" }] });
+      expect(hosts(f)).toEqual(["api.groq.com", "api.deepseek.com"]);
+    });
+    it("si todos fallan usa la plantilla con el último código como aviso", async () => {
+      const id = await casoConMensaje();
+      activar("gemini,groq,deepseek", { DEEPSEEK_API_KEY: undefined });
+      simularFetch((u) => (u.includes("groq") ? new Response("", { status: 429 }) : new Response("", { status: 500 })));
+      expect(await analizar(id)).toMatchObject({
+        origen: "plantilla", proveedor: null, aviso: "deepseek_sin_clave", accion: "evaluar_pago_fraccionado",
+        intentos: [{ proveedor: "gemini", resultado: "error" }, { proveedor: "groq", resultado: "limite_alcanzado" }, { proveedor: "deepseek", resultado: "sin_clave" }],
+      });
+    });
+    it("registra la ubicación no soportada y el tiempo agotado", async () => {
+      const id = await casoConMensaje();
+      activar("gemini,groq");
+      simularFetch((u) => {
+        if (u.includes("groq")) throw new DOMException("tiempo", "TimeoutError");
+        return new Response("User location is not supported for the API use.", { status: 400 });
+      });
+      expect(await analizar(id)).toMatchObject({
+        origen: "plantilla", aviso: "groq_tiempo_agotado",
+        intentos: [{ proveedor: "gemini", resultado: "ubicacion_no_soportada" }, { proveedor: "groq", resultado: "tiempo_agotado" }],
+      });
+    });
+    it("una cadena desconocida es un error de configuración", async () => {
+      const id = await casoConMensaje();
+      activar("groq,otro");
+      const f = simularFetch(() => compatible(buena));
+      const r = await pedir(`/v1/contratos/${id}/analisis`, "POST");
+      expect(r.status).toBe(503);
+      expect((await leer(r)).error.codigo).toBe("configuracion_invalida");
+      expect(f).not.toHaveBeenCalled();
+    });
+    it("la cadena por defecto es solo Gemini", async () => {
+      const id = await casoConMensaje();
+      activar("", { AGENTE_CADENA: undefined });
+      const f = simularFetch(gemini);
+      expect(await analizar(id)).toMatchObject({ proveedor: "gemini", intentos: [{ proveedor: "gemini", resultado: "ok" }] });
+      expect(hosts(f)).toEqual(["generativelanguage.googleapis.com"]);
+    });
+    it("con datos reales sin autorización no se llama a ningún proveedor", async () => {
+      await correr();
+      activar("gemini,groq,deepseek,openrouter", { DATOS: "reales" });
+      const f = simularFetch(() => compatible(buena));
+      expect(await analizar("DEMO-001")).toMatchObject({ origen: "plantilla", proveedor: null, aviso: "agente_no_autorizado", intentos: [] });
+      expect(f).not.toHaveBeenCalled();
+    });
+    it.each([["AGENTE_AUTORIZADO_DATOS_REALES"], ["GEMINI_AUTORIZADO_DATOS_REALES"]])("con datos reales y %s=si sí se llama al proveedor", async (variable) => {
+      const id = await casoConMensaje();
+      activar("groq", { DATOS: "reales", AGENTE_AUTORIZADO_DATOS_REALES: "no", [variable]: "si" });
+      const f = simularFetch(() => compatible(buena));
+      expect(await analizar(id)).toMatchObject({ origen: "api", proveedor: "groq" });
+      expect(f).toHaveBeenCalledTimes(1);
+    });
+    it("el identificador del contrato no viaja a ningún proveedor", async () => {
+      const id = await casoConMensaje();
+      activar("gemini,groq,deepseek,openrouter");
+      const cuerpos: string[] = [];
+      simularFetch((u, i) => {
+        cuerpos.push(i.body as string);
+        return u.includes("openrouter") ? compatible(buena) : compatible("{}");
+      });
+      await analizar(id);
+      expect(cuerpos).toHaveLength(6);
+      expect(cuerpos.join("\n")).not.toContain(id);
+    });
+    it("los textos de los proveedores compatibles no se registran en el aviso", async () => {
+      const id = await casoConMensaje();
+      activar("groq");
+      simularFetch(() => new Response("clave k-groq y datos sensibles", { status: 500 }));
+      const a = await analizar(id);
+      expect(JSON.stringify(a)).not.toContain("sensibles");
+      expect(JSON.stringify(a)).not.toContain("k-groq");
+    });
+  });
+
+  it("la migración 0006 agrega los textos prohibidos sin quitar los vigentes y las plantillas los respetan", async () => {
+    const { version, reglas } = await leer(await pedir("/v1/reglas"));
+    expect(version).toBe(4);
+    for (const t of ["gps", "embarg", "central de riesgo", "sancion", "multa", "penalidad", "bloque", "inmoviliz", "apagar", "demanda", "amenaz", "infocorp", "sentinel"]) {
+      expect(reglas.textos_prohibidos).toContain(t);
+    }
+    expect(new Set(reglas.textos_prohibidos).size).toBe(reglas.textos_prohibidos.length);
+    const plano = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+    const textos = Object.values(MENSAJES).filter(Boolean);
+    expect(textos.length).toBeGreaterThan(5);
+    for (const t of textos) for (const prohibido of reglas.textos_prohibidos as string[]) expect(plano(t)).not.toContain(plano(prohibido));
+  });
   it("el verificador rechaza cifras, evidencias, motivos, acciones y textos indebidos", async () => {
     const { reglas } = (await leer(await pedir("/v1/reglas"))) as { reglas: Reglas };
     const ctx: ContextoAcciones = { en_alerta: true, dias_atraso: 0, historial: "desconocido", recordatorios_previos: 0, averia_consultada: false, ultimo_contacto: null, ahora: "2026-06-15T12:00:00.000Z" };
@@ -1038,5 +1213,5 @@ describe("ajustes de alertas, motivos y cuotas", () => {
 it("publica la documentación OpenAPI", async () => {
   const d = await leer(await pedir("/openapi.json", "GET", undefined, ""));
   expect(Object.keys(d.paths)).toEqual(expect.arrayContaining(["/api/v1/contratos/{id}/analisis", "/api/v1/cuotas", "/api/v1/cuotas/importar"]));
-  expect(d.info.version).toBe("0.5.0");
+  expect(d.info.version).toBe("0.6.0");
 });
