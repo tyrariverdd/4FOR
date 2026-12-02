@@ -1,6 +1,0 @@
-{
-  "$schema": "https://openapi.vercel.sh/vercel.json",
-  "rewrites": [
-    { "source": "/api/:path*", "destination": "https://cobranza-preventiva-backend.4for-hackcis.workers.dev/api/:path*" }
-  ]
-}

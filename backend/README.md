@@ -243,7 +243,7 @@ La carpeta `agente/` también contiene la versión por lotes en Python.
 
 ## Frontend
 
-La página está en `frontend/index.html`. En Vercel, el directorio raíz del proyecto es `backend/frontend`. Su `vercel.json` reenvía `/api/*` al Worker:
+La página está en `frontend/index.html`. Vercel publica desde la raíz del repositorio. El `vercel.json` de la raíz sirve esa página en `/` y reenvía `/api/*` al Worker:
 
 ```json
 { "rewrites": [{ "source": "/api/:path*", "destination": "https://cobranza-preventiva-backend.4for-hackcis.workers.dev/api/:path*" }] }
