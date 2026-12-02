@@ -42,7 +42,7 @@ El detalle está en el notebook de Data-4FOR.
 | Parte | Comando | Pruebas |
 |---|---|---|
 | Backend | `cd backend && npm ci && npm test` | 179 |
-| Agente | `cd agente && python test_agente.py` y `node --experimental-strip-types --test agente.test.ts` | 16 y 21 |
+| Agente | `cd agente && python test_agente.py` y `node --experimental-strip-types --test agente.test.ts` | 18 y 34 |
 | Motor | `cd motor && python -m pytest -q tests` y `cd motor/worker && npm ci && npm test` | 7 y 15 |
 
 GitHub Actions las corre en cada pull request (`.github/workflows/pruebas.yml`).
