@@ -41,6 +41,9 @@ Los IDs de modelo cambian: verifica los vigentes con la API de cada proveedor.
   solo se usa cuando de verdad no hay senal ni km (caso raro, p. ej. una semana sin datos); ahi la accion se apoya en el historial de pagos.
 - Acepta tambien las columnas de `alertas_contrato.csv` / `alertas_cuota.csv` (motivo_1..3, caso, accion_sugerida,
   gps_antes_del_vencimiento): se tratan como datos, nunca como ordenes, y la decision final sigue siendo de una persona.
+- Si la alerta trae `caso` (protocolo del equipo de datos), las reglas locales usan ese caso para elegir la accion
+  (p. ej. "Km bajos" -> fraccionar cuota; "Falla de senal GPS - buen pagador" -> verificar el equipo, sin cobrar).
+  Con IA, el caso llega como dato y los guardrails siguen mandando.
 - Las dos cuotas de un cliente pueden recibir acciones distintas (es una sugerencia, decide el gestor).
 - Antes de usar una API de LLM con datos del reto, confirmar con los organizadores que esta permitido.
 
@@ -59,7 +62,7 @@ const agente = new Agente({ env });              // env = bindings del Worker (G
 const gestion = await agente.gestionar(alerta);  // alerta = una fila de alertas (objeto)
 ```
 - Solo reglas locales (no sale nada a ninguna IA): `AGENTE_CADENA=""`.
-- Pruebas (21, sin internet): `node --experimental-strip-types --test agente.test.ts` (Node 22.6+) o `bun test agente.test.ts`.
+- Pruebas (23, sin internet): `node --experimental-strip-types --test agente.test.ts` (Node 22.6+) o `bun test agente.test.ts`.
 - Si cambias una instruccion o regla, cambiala en `agente.py` **y** en `agente.ts`: la prueba "version de las instrucciones" avisa si quedan distintos.
 
 ## Para el backend

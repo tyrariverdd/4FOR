@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  Agente, alias, construirCadena, extraerJson, fichaParaLlm, perfilEfectivo, reglasLocales, resumirSenales,
+  Agente, accionPorCaso, alias, construirCadena, extraerJson, fichaParaLlm, perfilEfectivo, reglasLocales, resumirSenales,
   validar, versionInstrucciones, type Alerta, type FetchFn, type Traza,
 } from "./agente.ts";
 
@@ -174,4 +174,29 @@ test("validar y extraerJson", () => {
 test("AGENTE_CADENA vacio = solo reglas locales", () => {
   assert.deepEqual(construirCadena({ AGENTE_CADENA: "" }), []);
   assert.deepEqual(construirCadena({}).map((p) => p.nombre), ["gemini", "groq", "deepseek"]);
+});
+
+test("el caso del protocolo decide las reglas locales", async () => {
+  const esperado: Record<string, string> = {
+    "Atraso grande": "PROPONER_FECHA_PAGO", "Km normales con riesgo de atraso": "RECORDATORIO_PREVIO",
+    "Km bajos: ingresos bajos": "FRACCIONAR_CUOTA", "Fechas de pago inestables": "SEGUIMIENTO_ESTANDAR",
+    "Falla de se\u00f1al GPS \u00b7 se atrasa poco": "RECORDATORIO_PREVIO",
+    "Falla de se\u00f1al GPS \u00b7 atraso grande": "LLAMADA_ACOMPANAMIENTO",
+    "Falla de se\u00f1al GPS \u00b7 buen pagador": "VERIFICAR_EQUIPO_GPS",
+    "Veh\u00edculo detenido (posible mantenimiento)": "REVISION_TALLER",
+  };
+  for (const [caso, accion] of Object.entries(esperado)) {
+    const g = await new Agente({ env: {}, cadena: [] }).gestionar({ ...FILA_CSV, caso, km_rec: null });
+    assert.equal(g.accion_codigo, accion, caso);
+    assert.ok(g.requiere_revision_humana === true);
+  }
+  assert.equal(accionPorCaso({ caso: "algo desconocido" }), null);
+});
+
+test("buen pagador con falla de senal exige verificar el equipo", async () => {
+  const f = { ...FILA_CSV, caso: "Falla de se\u00f1al GPS \u00b7 buen pagador", km_rec: 5, desconexion: 2 };
+  assert.ok(["Sin senal prolongada", "Sin GPS suficiente"].includes(perfilEfectivo(f)));
+  const mala = { ...BUENA, accion_codigo: "LLAMADA_ACOMPANAMIENTO" };
+  const g = await agente(["gemini"], siempre(() => resp(JSON.stringify(mala)))).gestionar(f);
+  assert.ok(g.accion_codigo === "VERIFICAR_EQUIPO_GPS" && g.modelo_usado === "reglas_locales");
 });

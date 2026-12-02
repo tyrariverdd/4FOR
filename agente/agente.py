@@ -22,6 +22,7 @@ import json
 import os
 import re
 import time
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -122,10 +123,37 @@ def _eventos(f: dict) -> float:
     return sum((_num(f.get(c)) or 0) for c in ("desconexion", "corte_energia", "offline"))
 
 
+def _norm(t) -> str:
+    """Minusculas y sin tildes, para comparar nombres de caso."""
+    t = unicodedata.normalize("NFKD", str(t or "")).encode("ascii", "ignore").decode()
+    return t.lower().strip()
+
+
+def accion_por_caso(f: dict) -> str | None:
+    """Caso del protocolo (columna 'caso' del equipo de datos) -> accion del catalogo. None si no hay caso conocido."""
+    c = _norm(f.get("caso"))
+    if "falla de senal" in c:
+        return ("VERIFICAR_EQUIPO_GPS" if "buen pagador" in c
+                else "LLAMADA_ACOMPANAMIENTO" if "atraso grande" in c else "RECORDATORIO_PREVIO")
+    if c.startswith("km bajos"):
+        return "FRACCIONAR_CUOTA"
+    if c.startswith("km normales"):
+        return "RECORDATORIO_PREVIO"
+    if c.startswith("vehiculo detenido"):
+        return "REVISION_TALLER"
+    if c.startswith("fechas de pago inestables"):
+        return "SEGUIMIENTO_ESTANDAR"
+    if c == "atraso grande":
+        return "PROPONER_FECHA_PAGO"
+    return None
+
+
 def perfil_efectivo(f: dict) -> str:
     """'Sin senal prolongada' solo con evidencia real. Si el silencio es casi total y no hay
     eventos ni km, no hay GPS utilizable: la alerta se apoya en el historial de pagos."""
-    arq = f.get("arquetipo", "")
+    arq = f.get("arquetipo") or ""
+    if not arq and accion_por_caso(f) == "VERIFICAR_EQUIPO_GPS":     # alertas_*.csv traen caso, no arquetipo
+        arq = "Sin senal prolongada"
     if arq == "Sin senal prolongada" and _eventos(f) == 0 and _num(f.get("km_rec")) is None:
         return "Sin GPS suficiente"
     return arq
@@ -301,28 +329,40 @@ def llamar_proveedor(p: Proveedor, mensajes: list[dict]) -> tuple[dict, dict]:
 
 
 # --------------------------------------------------------------------------- fallback local (sin LLM)
+MENSAJES_LOCALES = {
+    "VERIFICAR_EQUIPO_GPS": "Hola, notamos que el rastreador de tu vehiculo no esta reportando bien. Podemos ayudarte a revisarlo?",
+    "LLAMADA_ACOMPANAMIENTO": "Hola, queremos saber como te va esta semana. Si tuviste algun inconveniente con el vehiculo, conversemos.",
+    "PROPONER_FECHA_PAGO": "Hola, tu cuota vence pronto. Si te conviene, podemos ajustar la fecha de pago a un dia mejor para ti.",
+    "RECORDATORIO_PREVIO": "Hola, te recordamos que tu cuota vence pronto. Puedes pagar desde este enlace.",
+    "FRACCIONAR_CUOTA": "Hola, si esta semana el ingreso viene ajustado, podemos revisar juntos pagar tu cuota en partes mas pequenas.",
+    "REVISION_TALLER": "Hola, queremos saber como esta tu vehiculo. Si esta en el taller, cuentanos y vemos como apoyarte.",
+    "SEGUIMIENTO_ESTANDAR": "Hola, estamos pendientes de tu contrato. Si necesitas algo, escribenos.",
+}
+
+
 def reglas_locales(f: dict) -> dict:
-    """Ultimo escalon: misma logica de arquetipos de modelo.py. Siempre responde."""
+    """Ultimo escalon: el caso del protocolo si viene; si no, la logica de arquetipos de modelo.py. Siempre responde."""
     cam = _num(f.get("cambio_km"))
     perfil = perfil_efectivo(f)
     motivo = _motivo(f)
     m = re.search(r"(\d+) de las ultimas 4 cuotas", motivo)
     n7 = int(m.group(1)) if m else 0
-    if perfil == "Sin senal prolongada":
+    msg = None
+    cod = accion_por_caso(f)
+    if cod:
+        pass
+    elif perfil == "Sin senal prolongada":
         cod = "VERIFICAR_EQUIPO_GPS"
-        msg = "Hola, notamos que el rastreador de tu vehiculo no esta reportando bien. Podemos ayudarte a revisarlo?"
     elif cam is not None and cam <= -0.3 or perfil == "Uso en caida":
         cod = "LLAMADA_ACOMPANAMIENTO"
-        msg = "Hola, queremos saber como te va esta semana. Si tuviste algun inconveniente con el vehiculo, conversemos."
     elif perfil == "Historial de atrasos" or n7 >= 2:
         cod = "PROPONER_FECHA_PAGO"
-        msg = "Hola, tu cuota vence pronto. Si te conviene, podemos ajustar la fecha de pago a un dia mejor para ti."
     elif "sin completar" in motivo:
         cod = "LLAMADA_ACOMPANAMIENTO"
         msg = "Hola, queremos saber como vas con tus cuotas y ver si podemos apoyarte."
     else:
         cod = "RECORDATORIO_PREVIO"
-        msg = "Hola, te recordamos que tu cuota vence pronto. Puedes pagar desde este enlace."
+    msg = msg or MENSAJES_LOCALES[cod]
     senales = resumir_senales(f)
     return {"motivo": " ".join(senales[:2]) or "Alerta por historial de pagos.",
             "accion_codigo": cod,
