@@ -1,0 +1,1053 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101b28">
+  <meta name="description" content="Panel de cobranza preventiva: del uso del vehículo a una gestión clara y revisada por personas.">
+  <title>Rumbo — Cobranza preventiva</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #142334;
+      --ink-soft: #435467;
+      --muted: #788695;
+      --line: #e7e9e4;
+      --paper: #f5f6f1;
+      --white: #fff;
+      --navy: #101b28;
+      --navy-raised: #192938;
+      --lime: #d7f36a;
+      --lime-deep: #b7d83c;
+      --orange: #e77a52;
+      --orange-soft: #fff0e9;
+      --amber: #ab7622;
+      --amber-soft: #fff5dd;
+      --green: #2f765e;
+      --green-soft: #e8f4ed;
+      --blue: #426d8e;
+      --blue-soft: #eaf2f8;
+      --shadow: 0 20px 50px rgba(27, 40, 50, .07);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font-size: 14px; }
+    button, input, select, textarea { font: inherit; }
+    button, a { -webkit-tap-highlight-color: transparent; }
+    button { cursor: pointer; }
+    a { color: inherit; }
+    :focus-visible { outline: 3px solid #8da72e; outline-offset: 3px; }
+    .hidden { display: none !important; }
+    .icon { width: 18px; height: 18px; display: inline-block; flex: 0 0 auto; }
+
+    .login-screen {
+      min-height: 100vh;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(380px, 480px);
+      background: var(--navy);
+      color: #f7f8f2;
+      overflow: hidden;
+    }
+    .login-story {
+      min-height: 100vh;
+      padding: clamp(32px, 7vw, 88px);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      isolation: isolate;
+      background:
+        radial-gradient(ellipse at 70% 27%, rgba(215, 243, 106, .12), transparent 34%),
+        linear-gradient(140deg, #101b28 0%, #142432 58%, #1a2e3b 100%);
+    }
+    .login-story::after {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      width: min(58vw, 760px);
+      aspect-ratio: 1;
+      right: -15%;
+      bottom: -34%;
+      border-radius: 50%;
+      border: 1px solid rgba(215, 243, 106, .12);
+      box-shadow: 0 0 0 46px rgba(215,243,106,.025), 0 0 0 112px rgba(215,243,106,.02);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-mark {
+      width: 40px; height: 40px; border-radius: 14px;
+      display: grid; place-items: center; color: var(--navy); background: var(--lime);
+      font-weight: 900; letter-spacing: -.08em; font-size: 15px; transform: rotate(-5deg);
+    }
+    .brand-word { font-size: 14px; font-weight: 800; letter-spacing: .13em; }
+    .brand-sub { color: #96a4ad; font-size: 10px; text-transform: uppercase; letter-spacing: .16em; margin-top: 3px; }
+    .story-copy { max-width: 700px; margin: 7vh 0 5vh; }
+    .eyebrow {
+      display: inline-flex; gap: 8px; align-items: center;
+      color: var(--lime); font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase;
+    }
+    .eyebrow::before { content: ""; width: 20px; height: 1px; background: currentColor; }
+    .story-copy h1 {
+      max-width: 680px; margin: 22px 0 20px;
+      font-size: clamp(46px, 6.1vw, 84px); line-height: .98; letter-spacing: -.065em; font-weight: 650;
+    }
+    .story-copy h1 em { color: var(--lime); font-style: normal; }
+    .story-copy p { max-width: 560px; margin: 0; color: #b1bdc3; font-size: clamp(15px, 1.5vw, 18px); line-height: 1.65; }
+    .journey {
+      display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+      margin-top: 42px; color: #d5dfdd; font-size: 12px; letter-spacing: .02em;
+    }
+    .journey span:not(.journey-line) { display: flex; align-items: center; gap: 8px; }
+    .journey i { width: 8px; height: 8px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 16px rgba(215,243,106,.55); }
+    .journey-line { height: 1px; width: clamp(24px, 5vw, 60px); background: #62727a; }
+    .story-foot { display: flex; gap: 20px; justify-content: space-between; color: #91a0a9; font-size: 11px; }
+    .login-panel {
+      min-height: 100vh; display: grid; place-items: center; padding: 34px;
+      background: #f6f7f2; color: var(--ink);
+    }
+    .login-card { width: min(100%, 360px); }
+    .login-card .brand { color: var(--ink); margin-bottom: 48px; }
+    .login-card h2 { margin: 0 0 8px; font-size: 30px; letter-spacing: -.05em; }
+    .login-lead { color: var(--muted); line-height: 1.6; margin: 0 0 28px; }
+    .field { display: grid; gap: 7px; margin: 16px 0; }
+    .field label { color: var(--ink-soft); font-size: 12px; font-weight: 700; }
+    .field input, .field select, .field textarea, .tool-input {
+      width: 100%; border: 1px solid #dfe4dd; border-radius: 12px; padding: 12px 14px;
+      color: var(--ink); background: #fff; outline: none; transition: border .18s, box-shadow .18s;
+    }
+    .field input:focus, .field select:focus, .field textarea:focus, .tool-input:focus {
+      border-color: #9ab736; box-shadow: 0 0 0 3px rgba(183,216,60,.2);
+    }
+    .button {
+      border: 0; border-radius: 12px; min-height: 44px; padding: 11px 16px;
+      display: inline-flex; justify-content: center; align-items: center; gap: 9px;
+      color: var(--ink); background: var(--lime); font-weight: 800; text-decoration: none;
+      transition: transform .18s, background .18s, box-shadow .18s;
+    }
+    .button:hover { background: #e3f88a; transform: translateY(-1px); box-shadow: 0 8px 18px rgba(45,61,17,.12); }
+    .button:disabled { opacity: .58; cursor: wait; transform: none; box-shadow: none; }
+    .button.full { width: 100%; margin-top: 10px; }
+    .button.secondary { background: #edf0e9; color: var(--ink-soft); }
+    .button.secondary:hover { background: #e3e8dd; }
+    .button.dark { background: var(--navy); color: #fff; }
+    .button.dark:hover { background: #21394a; }
+    .button.ghost { background: transparent; border: 1px solid var(--line); }
+    .button.ghost:hover { background: #fff; }
+    .button.danger { background: var(--orange-soft); color: #a44c30; }
+    .demo-account {
+      display: flex; gap: 10px; align-items: flex-start; margin-top: 22px; padding: 12px;
+      border: 1px solid #e6e9df; border-radius: 12px; color: var(--ink-soft); background: #fff;
+      font-size: 11px; line-height: 1.5;
+    }
+    .demo-account .lock { color: var(--green); margin-top: 1px; }
+    .login-error { color: #a74630; min-height: 18px; font-size: 12px; margin-top: 9px; }
+
+    .shell { min-height: 100vh; display: grid; grid-template-columns: 248px minmax(0, 1fr); }
+    .sidebar {
+      position: sticky; top: 0; height: 100vh; padding: 25px 16px 18px;
+      display: flex; flex-direction: column; background: var(--navy); color: #eef3ef;
+    }
+    .sidebar .brand { padding: 0 10px 26px; }
+    .sidebar .brand-mark { width: 36px; height: 36px; border-radius: 12px; }
+    .side-label { margin: 15px 12px 9px; color: #84939c; font-size: 9px; text-transform: uppercase; letter-spacing: .16em; font-weight: 800; }
+    .side-nav { display: grid; gap: 5px; }
+    .side-nav a {
+      min-height: 42px; padding: 0 12px; border-radius: 10px; color: #aeb9bd; text-decoration: none;
+      display: flex; align-items: center; gap: 11px; font-size: 12px; font-weight: 650;
+      transition: background .18s, color .18s;
+    }
+    .side-nav a:hover, .side-nav a.active { color: #f6f8ef; background: #223544; }
+    .side-nav a.active .icon { color: var(--lime); }
+    .sidebar-spacer { flex: 1; }
+    .sidebar-note {
+      border: 1px solid #344552; background: #192a37; border-radius: 14px; padding: 13px;
+      color: #aebbc0; font-size: 11px; line-height: 1.55;
+    }
+    .sidebar-note b { color: var(--lime); display: block; margin-bottom: 4px; }
+    .profile {
+      margin-top: 14px; border-top: 1px solid #2c3b46; padding: 15px 8px 0;
+      display: flex; align-items: center; gap: 10px;
+    }
+    .avatar { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: #dce5d2; color: #34493e; font-weight: 800; }
+    .profile-name { font-size: 11px; font-weight: 750; }
+    .profile-role { color: #8e9ba3; font-size: 10px; margin-top: 3px; }
+    .logout { margin-left: auto; border: 0; color: #9eacb4; background: none; padding: 8px; }
+    .logout:hover { color: var(--lime); }
+    .main { min-width: 0; padding: 0 clamp(20px, 4vw, 56px) 56px; }
+    .topbar {
+      min-height: 72px; border-bottom: 1px solid var(--line);
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    }
+    .breadcrumb { color: var(--muted); font-size: 11px; }
+    .breadcrumb b { color: var(--ink); }
+    .top-actions { display: flex; align-items: center; gap: 9px; }
+    .status-pill, .source-pill {
+      display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line);
+      border-radius: 99px; padding: 7px 10px; color: var(--ink-soft); background: #fff;
+      font-size: 10px; font-weight: 750; white-space: nowrap;
+    }
+    .status-dot { width: 7px; height: 7px; border-radius: 50%; background: #5da783; }
+    .source-pill.demo { color: #82621b; border-color: #eddfb6; background: #fff8df; }
+    .main-content { max-width: 1440px; margin: 0 auto; }
+    .intro {
+      display: flex; align-items: flex-end; justify-content: space-between; gap: 24px;
+      padding: 34px 0 22px;
+    }
+    .intro h1 { font-size: clamp(26px, 3.2vw, 39px); letter-spacing: -.055em; margin: 8px 0 8px; line-height: 1.08; }
+    .intro p { color: var(--muted); margin: 0; font-size: 13px; line-height: 1.55; }
+    .intro .eyebrow { color: #728a25; }
+    .intro-actions { display: flex; flex-wrap: wrap; gap: 9px; justify-content: flex-end; }
+    .hero {
+      position: relative; overflow: hidden; min-height: 244px; border-radius: 22px;
+      display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(240px, .8fr);
+      background: var(--navy); color: #f7f8f2; box-shadow: var(--shadow);
+    }
+    .hero-copy { position: relative; z-index: 1; padding: clamp(22px, 4vw, 38px); align-self: center; }
+    .hero .eyebrow { color: var(--lime); }
+    .hero h2 { max-width: 550px; font-size: clamp(25px, 3.1vw, 38px); letter-spacing: -.05em; line-height: 1.04; margin: 12px 0; }
+    .hero p { color: #bdc8c6; max-width: 520px; font-size: 12px; line-height: 1.6; margin: 0; }
+    .hero-visual { position: relative; min-height: 230px; }
+    .hero-visual::before {
+      content: ""; position: absolute; width: 330px; height: 330px; border-radius: 50%;
+      right: 4%; top: -19%; border: 1px solid rgba(215,243,106,.25);
+      box-shadow: 0 0 0 32px rgba(215,243,106,.035), 0 0 0 70px rgba(215,243,106,.025);
+    }
+    .route-card {
+      position: absolute; right: 12%; top: 50%; transform: translateY(-50%) rotate(2deg);
+      width: min(260px, 78%); padding: 16px; border-radius: 17px; color: var(--ink);
+      background: #f8f8ef; box-shadow: 0 20px 35px rgba(0,0,0,.2);
+    }
+    .route-top { display: flex; justify-content: space-between; align-items: center; font-size: 10px; color: var(--muted); }
+    .route-state { color: #5f7723; font-weight: 800; display: flex; align-items: center; gap: 5px; }
+    .route-stat { font-size: 30px; font-weight: 800; letter-spacing: -.07em; margin: 12px 0 2px; }
+    .route-caption { font-size: 10px; color: var(--muted); }
+    .route-graph { height: 43px; margin-top: 10px; }
+    .route-graph svg { width: 100%; height: 100%; overflow: visible; }
+    .graph-stroke { fill: none; stroke: #8fae38; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+    .graph-area { fill: url(#routeFill); }
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 16px 0; }
+    .kpi {
+      min-height: 115px; padding: 16px; border: 1px solid var(--line); border-radius: 15px;
+      background: #fff; box-shadow: 0 4px 12px rgba(22,39,48,.025);
+    }
+    .kpi-head { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 10px; font-weight: 700; }
+    .kpi-icon { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 9px; color: #5c7624; background: #f0f7d8; }
+    .kpi-value { margin-top: 12px; font-size: 29px; font-weight: 780; letter-spacing: -.06em; line-height: 1; }
+    .kpi-foot { color: var(--muted); font-size: 10px; margin-top: 7px; }
+    .content-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(250px, .75fr); gap: 14px; align-items: start; }
+    .panel { border: 1px solid var(--line); border-radius: 17px; background: #fff; box-shadow: 0 4px 12px rgba(22,39,48,.025); }
+    .panel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 15px; padding: 18px 19px 13px; }
+    .panel-title { font-size: 14px; margin: 0; letter-spacing: -.025em; }
+    .panel-sub { color: var(--muted); font-size: 10px; margin: 5px 0 0; }
+    .text-link { border: 0; background: none; color: #60771f; font-size: 10px; font-weight: 800; text-decoration: none; }
+    .queue-tools { display: flex; flex-wrap: wrap; gap: 7px; padding: 0 19px 13px; }
+    .tool-input { width: auto; min-width: 120px; min-height: 34px; padding: 7px 10px; border-radius: 9px; font-size: 10px; background: #fbfcf9; }
+    .tool-input.search { flex: 1; min-width: 155px; }
+    .segmented { display: flex; gap: 3px; padding: 4px; border-radius: 11px; background: #eff1eb; }
+    .segmented button { border: 0; border-radius: 8px; background: transparent; padding: 7px 10px; color: var(--muted); font-size: 10px; font-weight: 800; }
+    .segmented button.active { background: #fff; color: var(--ink); box-shadow: 0 1px 5px rgba(0,0,0,.08); }
+    .queue-labels, .case-row {
+      display: grid; grid-template-columns: minmax(130px, 1.2fr) minmax(120px, 1fr) 90px 90px 30px;
+      align-items: center; gap: 10px; padding: 12px 19px;
+    }
+    .queue-labels { border-top: 1px solid #f0f1ec; border-bottom: 1px solid #f0f1ec; color: #9aa4aa; font-size: 9px; text-transform: uppercase; letter-spacing: .1em; }
+    .queue-labels span:nth-child(n+3) { text-align: right; }
+    #case-list { min-height: 80px; }
+    .case-row { width: 100%; border: 0; border-bottom: 1px solid #f1f2ed; text-align: left; background: #fff; transition: background .15s; }
+    .case-row:last-child { border-bottom: 0; border-radius: 0 0 16px 16px; }
+    .case-row:hover { background: #fbfcf7; }
+    .case-main { min-width: 0; }
+    .case-id { display: block; overflow: hidden; text-overflow: ellipsis; font-weight: 800; font-size: 11px; white-space: nowrap; }
+    .case-sub { display: block; color: var(--muted); font-size: 9px; margin-top: 4px; }
+    .reason { color: var(--ink-soft); font-size: 10px; line-height: 1.35; }
+    .risk-cell { display: flex; align-items: center; gap: 7px; justify-content: flex-end; }
+    .risk-track { height: 5px; width: 45px; border-radius: 99px; overflow: hidden; background: #edf0eb; }
+    .risk-fill { display: block; height: 100%; border-radius: inherit; background: var(--orange); }
+    .risk-value { min-width: 27px; text-align: right; font-size: 11px; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .badge { display: inline-flex; justify-content: center; align-items: center; min-height: 22px; padding: 3px 8px; border-radius: 99px; font-size: 9px; font-weight: 800; white-space: nowrap; }
+    .badge.high { color: #a74630; background: var(--orange-soft); }
+    .badge.mid { color: #90651a; background: var(--amber-soft); }
+    .badge.low { color: #35705a; background: var(--green-soft); }
+    .badge.neutral { color: #5a7180; background: #edf2f4; }
+    .arrow { color: #9da8a8; font-size: 18px; text-align: right; }
+    .empty-state { padding: 27px 20px; text-align: center; color: var(--muted); font-size: 11px; }
+    .insight-panel { overflow: hidden; }
+    .insight-panel .panel-head { padding-bottom: 4px; }
+    .reasons { padding: 13px 19px 19px; display: grid; gap: 15px; }
+    .reason-row { display: grid; grid-template-columns: minmax(90px, 1fr) 95px 20px; align-items: center; gap: 9px; font-size: 10px; color: var(--ink-soft); }
+    .reason-bar { height: 6px; border-radius: 99px; background: #eef0ea; overflow: hidden; }
+    .reason-bar span { display: block; height: 100%; border-radius: inherit; background: #a8c94d; }
+    .reason-count { color: var(--muted); font-size: 10px; text-align: right; font-weight: 800; }
+    .insight-note { margin: 0 19px 18px; padding: 12px; border-radius: 12px; background: #f2f6e5; color: #546532; font-size: 10px; line-height: 1.5; }
+    .insight-note b { color: #33461b; }
+    .method-section { margin-top: 18px; padding: 21px; border: 1px solid var(--line); border-radius: 17px; background: #fff; }
+    .method-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 15px; }
+    .method-step { padding: 14px; border-radius: 13px; background: #f7f8f3; }
+    .step-number { color: #789127; font-size: 10px; font-weight: 900; letter-spacing: .1em; }
+    .method-step h3 { margin: 8px 0 5px; font-size: 12px; }
+    .method-step p { margin: 0; color: var(--muted); line-height: 1.5; font-size: 10px; }
+    .trust-strip {
+      display: flex; align-items: center; gap: 9px; margin-top: 14px; padding: 12px 15px;
+      border-radius: 12px; border: 1px solid #dce8d9; color: #44634d; background: #f0f7ee; font-size: 10px; line-height: 1.5;
+    }
+    .footer { display: flex; justify-content: space-between; gap: 16px; color: #97a1a1; font-size: 9px; padding: 18px 2px 0; }
+
+    .welcome {
+      margin-top: 18px; padding: clamp(25px, 5vw, 54px); border-radius: 22px;
+      background: var(--navy); color: #f7f8f2; box-shadow: var(--shadow);
+    }
+    .welcome h2 { max-width: 720px; margin: 11px 0; font-size: clamp(30px, 5vw, 54px); letter-spacing: -.06em; line-height: 1.02; }
+    .welcome h2 em { color: var(--lime); font-style: normal; }
+    .welcome p { max-width: 660px; color: #b5c1c2; font-size: 13px; line-height: 1.65; }
+    .welcome-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 28px 0; max-width: 760px; }
+    .welcome-item { padding: 14px; border: 1px solid #354550; border-radius: 13px; color: #d5ddda; font-size: 11px; line-height: 1.55; }
+    .welcome-item b { display: block; color: var(--lime); margin-bottom: 5px; }
+    .welcome .field { max-width: 220px; display: inline-grid; margin: 0 8px 0 0; vertical-align: middle; }
+    .welcome .field label { color: #c6d0cc; }
+    .welcome .field input { padding: 10px 12px; background: #1b2c39; color: #fff; border-color: #41525c; }
+    .welcome-footnote { color: #87979d !important; font-size: 10px !important; }
+    .toast {
+      position: fixed; z-index: 20; right: 22px; bottom: 22px; max-width: min(420px, calc(100vw - 32px));
+      padding: 13px 16px; border-radius: 13px; color: #fff; background: var(--navy); box-shadow: 0 12px 35px rgba(0,0,0,.18);
+      font-size: 12px; line-height: 1.5; animation: toast-in .22s ease-out;
+    }
+    .toast.error { background: #8f3f2a; }
+    @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    .case-dialog {
+      border: 0; padding: 0; width: min(690px, calc(100vw - 24px)); max-height: min(86vh, 850px);
+      border-radius: 20px; color: var(--ink); box-shadow: 0 30px 90px rgba(5,16,24,.35);
+    }
+    .case-dialog::backdrop { background: rgba(8,19,29,.68); backdrop-filter: blur(4px); }
+    .dialog-inner { padding: clamp(18px, 4vw, 30px); }
+    .dialog-head { display: flex; justify-content: space-between; gap: 14px; align-items: flex-start; }
+    .dialog-head h2 { font-size: 23px; letter-spacing: -.05em; margin: 8px 0 5px; }
+    .dialog-close { border: 0; border-radius: 50%; width: 34px; height: 34px; color: var(--ink-soft); background: #f1f3ee; font-size: 19px; }
+    .detail-prob { display: flex; gap: 14px; align-items: center; margin: 20px 0; padding: 15px; border-radius: 14px; background: #f6f7f1; }
+    .detail-prob strong { font-size: 30px; letter-spacing: -.06em; }
+    .detail-prob p { margin: 4px 0 0; font-size: 10px; color: var(--muted); line-height: 1.5; }
+    .detail-section { margin-top: 18px; }
+    .detail-section h3 { margin: 0 0 9px; font-size: 12px; }
+    .detail-list { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
+    .detail-list li { padding: 10px 12px; border-radius: 10px; background: #f8f9f6; color: var(--ink-soft); font-size: 11px; line-height: 1.5; }
+    .detail-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .detail-metric { padding: 11px; border: 1px solid var(--line); border-radius: 11px; }
+    .detail-metric span { display: block; color: var(--muted); font-size: 9px; }
+    .detail-metric b { display: block; margin-top: 5px; font-size: 13px; }
+    .agent-box { margin-top: 17px; padding: 15px; border-radius: 14px; background: #f0f5dd; }
+    .agent-box h3 { margin: 0 0 7px; font-size: 13px; }
+    .agent-box p { color: #5d6840; font-size: 11px; line-height: 1.55; }
+    .agent-box blockquote { margin: 10px 0; padding-left: 11px; border-left: 2px solid #a2bd45; color: #4b5840; font-size: 11px; line-height: 1.55; }
+    .agent-meta { color: #74805a; font-size: 9px; }
+    .decision-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
+    .decision-actions .button { min-height: 38px; padding: 8px 12px; font-size: 10px; }
+    .decision-comment { margin-top: 11px; }
+    .decision-comment textarea { min-height: 65px; resize: vertical; font-size: 11px; }
+    .dialog-alert { padding: 10px; margin-top: 10px; border-radius: 9px; color: #765b1a; background: #fff5db; font-size: 10px; line-height: 1.5; }
+    .dialog-footer { display: flex; justify-content: space-between; gap: 9px; align-items: center; margin-top: 19px; color: var(--muted); font-size: 9px; }
+    .loading { color: var(--muted); padding: 18px; font-size: 11px; }
+
+    @media (max-width: 1050px) {
+      .shell { grid-template-columns: 210px minmax(0, 1fr); }
+      .content-grid { grid-template-columns: minmax(0, 1fr); }
+      .insight-panel { display: grid; grid-template-columns: 1fr 1fr; }
+      .insight-panel .panel-head { grid-column: 1 / -1; }
+      .insight-note { margin-top: 12px; align-self: start; }
+    }
+    @media (max-width: 760px) {
+      .login-screen { grid-template-columns: 1fr; }
+      .login-story { min-height: 510px; padding: 28px; }
+      .story-copy { margin: 8vh 0 4vh; }
+      .story-copy h1 { font-size: clamp(44px, 11vw, 66px); }
+      .login-panel { min-height: auto; padding: 36px 24px 44px; }
+      .login-card .brand { display: none; }
+      .shell { grid-template-columns: 1fr; padding-bottom: 64px; }
+      .sidebar { position: fixed; z-index: 10; inset: auto 0 0; height: 62px; padding: 5px 8px; flex-direction: row; align-items: center; border-top: 1px solid #34424a; }
+      .sidebar > .brand, .sidebar > .side-label, .sidebar > .sidebar-spacer, .sidebar > .sidebar-note, .sidebar > .profile { display: none; }
+      .side-nav { display: grid; grid-template-columns: repeat(4, 1fr); width: 100%; gap: 4px; }
+      .side-nav a { min-height: 50px; border-radius: 10px; flex-direction: column; justify-content: center; gap: 3px; padding: 3px; font-size: 8px; }
+      .side-nav a .icon { width: 17px; height: 17px; }
+      .main { padding: 0 17px 30px; }
+      .topbar { min-height: 60px; }
+      .intro { padding: 25px 0 18px; align-items: flex-start; flex-direction: column; }
+      .intro-actions { justify-content: flex-start; }
+      .hero { grid-template-columns: 1fr; }
+      .hero-copy { padding: 24px 23px 10px; }
+      .hero-visual { min-height: 145px; }
+      .hero-visual::before { width: 260px; height: 260px; right: 3%; top: -29%; }
+      .route-card { width: 215px; right: 13%; top: 48%; padding: 12px; }
+      .route-stat { font-size: 25px; margin-top: 8px; }
+      .route-graph { height: 30px; margin-top: 5px; }
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+      .kpi { min-height: 102px; padding: 12px; }
+      .kpi-value { font-size: 25px; }
+      .queue-labels { display: none; }
+      .case-row { grid-template-columns: minmax(90px, 1fr) minmax(90px, .9fr) 71px 30px; gap: 7px; padding: 12px; }
+      .case-row .badge { display: none; }
+      .reason { font-size: 9px; }
+      .risk-track { width: 28px; }
+      .panel-head { padding: 15px 13px 11px; }
+      .queue-tools { padding: 0 13px 12px; }
+      .insight-panel { display: block; }
+      .insight-note { margin: 0 13px 14px; }
+      .reasons { padding: 13px; }
+      .method-grid { grid-template-columns: 1fr; }
+      .method-section { padding: 16px; }
+      .welcome-grid { grid-template-columns: 1fr; }
+      .welcome .field { display: grid; margin: 12px 0; }
+      .footer { flex-direction: column; }
+    }
+    @media (max-width: 410px) {
+      .status-pill { padding: 6px 8px; font-size: 9px; }
+      .source-pill { display: none; }
+      .top-actions .button { min-height: 34px; padding: 7px 9px; font-size: 9px; }
+      .case-row { grid-template-columns: minmax(78px, .9fr) minmax(76px, .8fr) 62px 18px; }
+      .risk-track { width: 20px; }
+      .tool-input.search { min-width: 115px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <section id="login-screen" class="login-screen">
+    <div class="login-story">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">R.</div>
+        <div><div class="brand-word">RUMBO</div><div class="brand-sub">finanzas en movimiento</div></div>
+      </div>
+      <div class="story-copy">
+        <span class="eyebrow">Millennium · track fintech</span>
+        <h1>Del volante<br> a la <em>cuota.</em></h1>
+        <p>La forma de trabajar de un vehículo puede cambiar antes de un atraso. Conectamos señales, pagos y una gestión clara para que cobranzas pueda actuar a tiempo, con criterio humano.</p>
+        <div class="journey" aria-label="Flujo de trabajo">
+          <span><i></i> Vehículo</span><span class="journey-line"></span>
+          <span><i></i> Señales</span><span class="journey-line"></span>
+          <span><i></i> Acompañamiento</span>
+        </div>
+      </div>
+      <div class="story-foot"><span>Prototipo para HACK[CIS] · Gran Final UNI</span><span>Una persona decide siempre</span></div>
+    </div>
+    <div class="login-panel">
+      <form id="login-form" class="login-card">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">R.</div>
+          <div><div class="brand-word">RUMBO</div><div class="brand-sub">cobranza preventiva</div></div>
+        </div>
+        <h2>Entra a la demo</h2>
+        <p class="login-lead">Explora cómo una señal se convierte en una recomendación comprensible para el equipo de cobranzas.</p>
+        <div class="field"><label for="username">Usuario</label><input id="username" name="usuario" autocomplete="username" value="revisor" required></div>
+        <div class="field"><label for="password">Contraseña</label><input id="password" name="clave" type="password" autocomplete="current-password" value="solo-local-cambiar" required></div>
+        <button id="login-submit" class="button full" type="submit">Entrar al tablero <span aria-hidden="true">↗</span></button>
+        <div id="login-error" class="login-error" role="alert"></div>
+        <div class="demo-account">
+          <span class="lock" aria-hidden="true">●</span>
+          <span><b>Usuario de prueba</b><br>revisor &nbsp;·&nbsp; solo-local-cambiar<br>Solo para la demo local con datos ficticios.</span>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <div id="app-shell" class="shell hidden">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">R.</div>
+        <div><div class="brand-word">RUMBO</div><div class="brand-sub">Millennium · HACK[CIS]</div></div>
+      </div>
+      <div class="side-label">Workspace</div>
+      <nav class="side-nav" aria-label="Navegación principal">
+        <a class="active" href="#overview" data-nav="overview"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="10" width="8" height="11" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/></svg><span>Resumen</span></a>
+        <a href="#queue" data-nav="queue"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h16M4 12h16M4 19h10"/><circle cx="18" cy="19" r="2"/></svg><span>Casos en foco</span></a>
+        <a href="#method" data-nav="method"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg><span>Cómo funciona</span></a>
+        <a href="#" id="export-nav"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M5 17v3h14v-3"/></svg><span>Exportar CSV</span></a>
+      </nav>
+      <div class="sidebar-spacer"></div>
+      <div class="sidebar-note"><b>Gestión responsable</b>El sistema prioriza; una persona revisa cada propuesta. Ningún mensaje se envía automáticamente.</div>
+      <div class="profile">
+        <div class="avatar" aria-hidden="true">R</div>
+        <div><div id="profile-name" class="profile-name">Revisor</div><div class="profile-role">Equipo de cobranzas</div></div>
+        <button id="logout" class="logout" aria-label="Cerrar sesión" title="Cerrar sesión"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 17l5-5-5-5m5 5H3"/><path d="M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7"/></svg></button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="topbar">
+        <div class="breadcrumb">Millennium <span aria-hidden="true">/</span> <b>Cobranza preventiva</b></div>
+        <div class="top-actions">
+          <span class="status-pill"><i class="status-dot"></i><span id="system-status">Conectando</span></span>
+          <span id="source-indicator" class="source-pill demo">Datos ficticios · demo</span>
+          <span id="agent-indicator" class="status-pill">Agente · verificando</span>
+          <button id="sync-model" class="button secondary hidden" type="button">↻ <span>Sincronizar modelo</span></button>
+          <button id="refresh" class="button secondary" type="button" aria-label="Actualizar tablero">↻ <span>Actualizar</span></button>
+        </div>
+      </div>
+
+      <div class="main-content">
+        <section id="welcome" class="welcome hidden">
+          <span class="eyebrow">Primer paso · datos seguros de demostración</span>
+          <h2>Una señal a tiempo puede abrir una <em>conversación.</em></h2>
+          <p>Este prototipo toma los contratos y cuotas ficticios que ya vienen en el backend. Genera dos corridas de ejemplo para recorrer el flujo completo sin importar ni enviar datos reales.</p>
+          <div class="welcome-grid">
+            <div class="welcome-item"><b>01 · Priorizamos</b>El modelo organiza los contratos y las cuotas según su probabilidad de atraso.</div>
+            <div class="welcome-item"><b>02 · Explicamos</b>Las señales indican qué cambió; la falta de GPS no se interpreta como cero actividad.</div>
+            <div class="welcome-item"><b>03 · Acompañamos</b>El agente sugiere un motivo, una gestión y, cuando corresponde, un mensaje.</div>
+            <div class="welcome-item"><b>04 · Tú decides</b>Una persona puede aprobar o descartar; la plataforma no contacta a nadie.</div>
+          </div>
+          <div class="field"><label for="cutoff">Fecha de corte de la demo</label><input id="cutoff" type="date" value="2026-06-15"></div>
+          <button id="create-runs" class="button" type="button">Generar corridas de demostración <span aria-hidden="true">↗</span></button>
+          <p class="welcome-footnote">Los resultados llevan la etiqueta “simulación” y el CSV queda expresamente marcado como ficticio. No usarlo como entregable.</p>
+        </section>
+
+        <div id="dashboard" class="hidden">
+          <section id="overview">
+            <div class="intro">
+              <div><span class="eyebrow">Centro de decisiones · <span id="cutoff-label">corte demo</span></span><h1>Hola, <span id="greeting-name">revisor</span>.</h1><p>Del comportamiento del vehículo a la acción que puede tomar el equipo.</p></div>
+              <div class="intro-actions">
+                <div class="segmented" role="tablist" aria-label="Nivel de análisis">
+                  <button type="button" class="active" data-level="contrato" role="tab" aria-selected="true">Contratos</button>
+                  <button type="button" data-level="cuota" role="tab" aria-selected="false">Cuotas</button>
+                </div>
+                <a id="export-button" class="button dark" href="#" download>↓ <span>Descargar CSV</span></a>
+              </div>
+            </div>
+
+            <section class="hero" aria-label="Resumen del reto">
+              <div class="hero-copy">
+                <span class="eyebrow">Del volante a la cuota</span>
+                <h2>Anticipar. Entender.<br> Acompañar mejor.</h2>
+                <p>Buscamos contratos y cuotas que podrían llegar a 7+ días de atraso en los próximos 14 días. No es una sentencia: es una señal para priorizar una conversación a tiempo.</p>
+              </div>
+              <div class="hero-visual" aria-hidden="true">
+                <div class="route-card">
+                  <div class="route-top"><span>SEÑAL DE LA FLOTA</span><span class="route-state">● EN MOVIMIENTO</span></div>
+                  <div id="hero-risk" class="route-stat">—</div>
+                  <div class="route-caption" id="hero-risk-caption">casos para revisar en esta vista</div>
+                  <div class="route-graph"><svg viewBox="0 0 230 42" preserveAspectRatio="none"><defs><linearGradient id="routeFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#b5d947" stop-opacity=".35"/><stop offset="1" stop-color="#b5d947" stop-opacity="0"/></linearGradient></defs><path class="graph-area" d="M0 33 C22 31 22 17 45 21 S69 35 91 23 S119 9 138 19 S164 31 180 16 S208 20 230 5 V42 H0Z"/><path class="graph-stroke" d="M0 33 C22 31 22 17 45 21 S69 35 91 23 S119 9 138 19 S164 31 180 16 S208 20 230 5"/></svg></div>
+                </div>
+              </div>
+            </section>
+            <div id="kpi-grid" class="kpi-grid"></div>
+          </section>
+
+          <section id="queue" class="content-grid">
+            <div class="panel">
+              <div class="panel-head">
+                <div><h2 id="queue-title" class="panel-title">Casos que conviene revisar</h2><p id="queue-subtitle" class="panel-sub">Ordenados por riesgo · abre una ficha para ver señales y recomendación</p></div>
+                <button id="only-alerts" class="text-link" type="button">Solo alertas ↓</button>
+              </div>
+              <div class="queue-tools">
+                <input id="search-cases" class="tool-input search" type="search" placeholder="Buscar contrato o cuota" aria-label="Buscar contrato o cuota">
+                <select id="filter-reason" class="tool-input" aria-label="Filtrar por motivo"><option value="">Todos los motivos</option></select>
+                <select id="filter-risk" class="tool-input" aria-label="Filtrar por riesgo"><option value="">Todo riesgo</option><option value="high">Alto · 65%+</option><option value="mid">Medio · 35–64%</option><option value="low">Bajo · menos de 35%</option></select>
+              </div>
+              <div class="queue-labels"><span>Unidad / cuota</span><span>Señal principal</span><span>Riesgo</span><span>Prioridad</span><span></span></div>
+              <div id="case-list" aria-live="polite"></div>
+            </div>
+            <aside class="panel insight-panel">
+              <div class="panel-head"><div><h2 class="panel-title">Qué nos está diciendo la data</h2><p id="reason-caption" class="panel-sub">Motivos presentes en la lista</p></div></div>
+              <div id="reason-bars" class="reasons"></div>
+              <div class="insight-note"><b>Sin señal no significa sin trabajo.</b> Una desconexión del GPS se muestra como dato desconocido, nunca como cero kilómetros.</div>
+            </aside>
+          </section>
+
+          <section id="method" class="method-section">
+            <span class="eyebrow">La lógica, en lenguaje de equipo</span>
+            <h2 class="panel-title" style="font-size:18px;margin-top:8px">De una señal a una gestión revisable.</h2>
+            <div class="method-grid">
+              <article class="method-step"><span class="step-number">01 / PREDICCIÓN</span><h3>¿Qué puede pasar?</h3><p>Una probabilidad por contrato o por cuota: atraso de 7+ días en una ventana de 14 días.</p></article>
+              <article class="method-step"><span class="step-number">02 / EXPLICACIÓN</span><h3>¿Por qué aparece?</h3><p>Mostramos señales del vehículo y del historial de pagos. Sin GPS suficiente, no inventamos inactividad.</p></article>
+              <article class="method-step"><span class="step-number">03 / ACOMPAÑAMIENTO</span><h3>¿Qué hacemos?</h3><p>El agente propone una gestión de apoyo. El equipo la revisa y decide; nada se envía automáticamente.</p></article>
+            </div>
+            <div class="trust-strip"><span aria-hidden="true">✳</span><span><b>Privacidad por diseño:</b> esta experiencia trabaja con datos de demostración. La falta de señal nunca equivale a cero actividad y cualquier gestión requiere una persona.</span></div>
+          </section>
+          <footer class="footer"><span>RUMBO · prototipo HACK[CIS] × Millennium</span><span>Una alerta orienta una revisión; no determina una sanción.</span></footer>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <dialog id="case-dialog" class="case-dialog" aria-labelledby="dialog-title">
+    <div id="dialog-content" class="dialog-inner"></div>
+  </dialog>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script>
+    const $ = (selector, root = document) => root.querySelector(selector);
+    const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+    const state = {
+      user: "revisor", health: null, level: "contrato", contracts: [], quotas: [],
+      contractRun: null, quotaRun: null, onlyAlerts: false, selected: null, detail: null, analysis: null,
+    };
+    const MOTIVES = {
+      menos_trabajo: "Menos días de trabajo", unidad_detenida: "Unidad detenida",
+      trabaja_pero_se_atrasa: "Trabaja, pero se atrasa", sin_senal: "Señal insuficiente",
+      pagos_irregulares: "Pagos irregulares", atraso_recurrente: "Atrasos recurrentes",
+      atraso_grande: "Atraso importante", sin_alerta: "Sin alerta", riesgo_por_revisar: "Revisar el caso",
+    };
+    const ACTIONS = {
+      mensaje_apoyo: "Mensaje de apoyo", recordatorio: "Recordatorio amable",
+      proponer_cambio_fecha: "Revisar fecha de pago", evaluar_pago_fraccionado: "Evaluar pago fraccionado",
+      consultar_averia: "Consultar posible avería", evaluar_pausa: "Evaluar una pausa",
+      facilitar_canal_pago: "Facilitar canal de pago", revision_tecnica: "Revisión técnica",
+      revision_humana: "Revisión por una persona", asignar_gestor: "Asignar gestor", no_contactar: "No contactar por ahora",
+    };
+    const SIGNALS = {
+      dias_sin_senal_14d: "Días sin señal GPS", dias_sin_movimiento_7d: "Días sin movimiento observado",
+      dias_trabajados_7d: "Días trabajados", variacion_dias_pago: "Variación en día de pago",
+      demora_ultimo_pago: "Demora del último pago", km_dia_7: "Kilómetros por día (7 días)",
+      km_dia_prev: "Kilómetros por día (semana anterior)", pct_senal_7: "Cobertura de señal",
+      uso_relativo: "Uso frente al habitual", pagos_a_tiempo: "Pagos a tiempo",
+    };
+    const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+    }[char]));
+    const pct = (n) => `${Math.round((Number(n) || 0) * 100)}%`;
+    const priority = (n) => Number(n) >= .65 ? "high" : Number(n) >= .35 ? "mid" : "low";
+    const priorityName = (n) => ({ high: "Alta", mid: "Media", low: "Baja" })[priority(n)];
+    const cutoffDate = () => $("#cutoff-label").textContent;
+    let toastTimer;
+
+    function toast(message, error = false) {
+      const el = $("#toast");
+      el.textContent = message;
+      el.classList.toggle("error", error);
+      el.classList.remove("hidden");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add("hidden"), 4400);
+    }
+
+    async function request(path, options = {}) {
+      const response = await fetch(path, {
+        ...options,
+        credentials: "same-origin",
+        headers: { ...(options.body ? { "content-type": "application/json" } : {}), ...options.headers },
+      });
+      if (response.status === 204) return null;
+      const contentType = response.headers.get("content-type") || "";
+      const body = contentType.includes("application/json") ? await response.json() : await response.text();
+      if (!response.ok) {
+        const message = body?.error?.mensaje || `Error ${response.status}: no se pudo completar la solicitud.`;
+        const err = new Error(message);
+        err.status = response.status;
+        err.code = body?.error?.codigo;
+        throw err;
+      }
+      return body;
+    }
+
+    async function login(event) {
+      event.preventDefault();
+      const button = $("#login-submit");
+      const error = $("#login-error");
+      button.disabled = true;
+      button.textContent = "Conectando…";
+      error.textContent = "";
+      try {
+        await request("/api/v1/sesion", {
+          method: "POST",
+          body: JSON.stringify({ usuario: $("#username").value.trim(), clave: $("#password").value }),
+        });
+        state.user = $("#username").value.trim();
+        await enterApp();
+      } catch (e) {
+        error.textContent = e.message;
+      } finally {
+        button.disabled = false;
+        button.innerHTML = 'Entrar al tablero <span aria-hidden="true">↗</span>';
+      }
+    }
+
+    async function enterApp() {
+      $("#login-screen").classList.add("hidden");
+      $("#app-shell").classList.remove("hidden");
+      $("#profile-name").textContent = state.user;
+      $("#greeting-name").textContent = state.user;
+      try {
+        state.health = await request("/api/health");
+        $("#system-status").textContent = "Sistema conectado";
+        $("#agent-indicator").textContent = state.health.agente === "api" ? "Agente · IA conectado" : "Agente · simulado";
+        $("#sync-model").classList.toggle("hidden", state.health.modelo !== "api");
+        await loadBoard();
+      } catch (e) {
+        if (e.status === 401) {
+          $("#app-shell").classList.add("hidden");
+          $("#login-screen").classList.remove("hidden");
+          $("#login-error").textContent = "La sesión expiró. Vuelve a ingresar.";
+          return;
+        }
+        $("#system-status").textContent = "Sin conexión";
+        toast(e.message, true);
+      }
+    }
+
+    async function syncModel() {
+      const button = $("#sync-model");
+      button.disabled = true;
+      button.textContent = "Sincronizando…";
+      try {
+        const result = await request("/api/v1/integracion/actualizar", { method: "POST" });
+        await loadBoard();
+        const published = result.corridas.filter((run) => run.estado === "publicada").length;
+        toast(`Modelo sincronizado: ${result.sincronizados.contratos} contratos, ${result.sincronizados.cuotas} cuotas y ${published} corridas publicadas.`);
+      } catch (e) {
+        toast(e.message, true);
+      } finally {
+        button.disabled = false;
+        button.innerHTML = '↻ <span>Sincronizar modelo</span>';
+      }
+    }
+
+    async function loadBoard() {
+      $("#refresh").disabled = true;
+      try {
+        const [contracts, quotas] = await Promise.allSettled([
+          request("/api/v1/contratos?limite=100"),
+          request("/api/v1/cuotas?limite=100"),
+        ]);
+        state.contracts = contracts.status === "fulfilled" ? contracts.value.contratos : [];
+        state.quotas = quotas.status === "fulfilled" ? quotas.value.cuotas : [];
+        state.contractRun = contracts.status === "fulfilled" ? contracts.value.corrida : null;
+        state.quotaRun = quotas.status === "fulfilled" ? quotas.value.corrida : null;
+        if (contracts.status === "rejected" && contracts.reason.status !== 404) throw contracts.reason;
+        if (quotas.status === "rejected" && quotas.reason.status !== 404) throw quotas.reason;
+        const hasRun = Boolean(state.contractRun || state.quotaRun);
+        $("#welcome").classList.toggle("hidden", hasRun);
+        $("#dashboard").classList.toggle("hidden", !hasRun);
+        if (!hasRun) return;
+        const anyMock = [state.contractRun, state.quotaRun].some((run) => run?.origen === "mock");
+        $("#source-indicator").textContent = anyMock ? "Datos ficticios · simulación" : `Fuente · ${state.contractRun?.origen || state.quotaRun?.origen || "integración"}`;
+        $("#source-indicator").classList.toggle("demo", anyMock);
+        const run = state.level === "cuota" ? state.quotaRun : state.contractRun;
+        const date = run?.fecha_corte || state.contractRun?.fecha_corte || state.quotaRun?.fecha_corte || "";
+        $("#cutoff-label").textContent = date ? `corte ${new Date(`${date}T00:00:00`).toLocaleDateString("es-PE", { day: "numeric", month: "short", year: "numeric" })}` : "corte demo";
+        updateExport();
+        render();
+      } catch (e) {
+        toast(e.message, true);
+      } finally {
+        $("#refresh").disabled = false;
+      }
+    }
+
+    async function createRuns() {
+      const button = $("#create-runs");
+      const date = $("#cutoff").value;
+      if (!date) return toast("Elige una fecha de corte válida.", true);
+      button.disabled = true;
+      button.textContent = "Calculando contratos y cuotas…";
+      try {
+        await request("/api/v1/corridas", { method: "POST", body: JSON.stringify({ fecha_corte: date, nivel: "contrato" }) });
+        try {
+          await request("/api/v1/corridas", { method: "POST", body: JSON.stringify({ fecha_corte: date, nivel: "cuota" }) });
+          toast("Dos corridas listas. Los resultados son ficticios y están marcados como demo.");
+        } catch (e) {
+          toast(`Contratos listos; la corrida por cuota no se pudo crear: ${e.message}`, true);
+        }
+        await loadBoard();
+      } catch (e) {
+        toast(e.message, true);
+      } finally {
+        button.disabled = false;
+        button.innerHTML = 'Generar corridas de demostración <span aria-hidden="true">↗</span>';
+      }
+    }
+
+    function currentRows() {
+      return state.level === "cuota" ? state.quotas : state.contracts;
+    }
+
+    function render() {
+      const rows = currentRows();
+      const alerts = rows.filter((row) => row.en_alerta);
+      const avgRisk = rows.length ? rows.reduce((sum, row) => sum + row.probabilidad, 0) / rows.length : 0;
+      const high = alerts.filter((row) => row.probabilidad >= .65).length;
+      const source = state.level === "cuota" ? state.quotaRun : state.contractRun;
+      $("#hero-risk").textContent = alerts.length;
+      $("#hero-risk-caption").textContent = `${state.level === "cuota" ? "cuotas" : "contratos"} para revisar en esta vista`;
+      $("#queue-title").textContent = state.level === "cuota" ? "Cuotas que conviene revisar" : "Contratos que conviene revisar";
+      $("#queue-subtitle").textContent = state.level === "cuota"
+        ? "Cada cuota se prioriza de forma independiente · abre para ver el corte de datos"
+        : "Ordenados por riesgo · abre una ficha para ver señales y pedir una recomendación";
+      $("#reason-caption").textContent = `Motivos · ${state.level === "cuota" ? "cuotas" : "contratos"}`;
+      const icon = (mark) => `<span class="kpi-icon">${mark}</span>`;
+      $("#kpi-grid").innerHTML = [
+        [rows.length, "casos evaluados", icon("↗"), "Contratos o cuotas con predicción"],
+        [alerts.length, "alertas priorizadas", icon("◎"), "Señales para revisión del equipo"],
+        [high, "riesgo alto", icon("↑"), "Probabilidad estimada igual o mayor a 65%"],
+        [pct(avgRisk), "riesgo promedio", icon("∿"), `Confianza: ${source?.modelo_id || "modelo"}`],
+      ].map(([value, label, symbol, note]) => `<article class="kpi"><div class="kpi-head"><span>${label}</span>${symbol}</div><div class="kpi-value">${value}</div><div class="kpi-foot">${note}</div></article>`).join("");
+      renderReasonBars(rows);
+      renderFilter(rows);
+      renderCases(rows);
+    }
+
+    function renderReasonBars(rows) {
+      const counts = new Map();
+      rows.forEach((row) => counts.set(row.motivo, (counts.get(row.motivo) || 0) + 1));
+      const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
+      const max = Math.max(1, ...sorted.map(([, count]) => count));
+      $("#reason-bars").innerHTML = sorted.length
+        ? sorted.map(([reason, count]) => `<div class="reason-row"><span>${esc(MOTIVES[reason] || reason)}</span><div class="reason-bar"><span style="width:${Math.round(count / max * 100)}%"></span></div><b class="reason-count">${count}</b></div>`).join("")
+        : '<div class="empty-state">Las categorías aparecerán cuando haya predicciones.</div>';
+    }
+
+    function renderFilter(rows) {
+      const select = $("#filter-reason");
+      const selected = select.value;
+      const reasons = [...new Set(rows.map((row) => row.motivo))];
+      select.innerHTML = '<option value="">Todos los motivos</option>' + reasons.map((reason) => `<option value="${esc(reason)}">${esc(MOTIVES[reason] || reason)}</option>`).join("");
+      if (reasons.includes(selected)) select.value = selected;
+    }
+
+    function renderCases(rows) {
+      const search = $("#search-cases").value.trim().toLowerCase();
+      const reason = $("#filter-reason").value;
+      const risk = $("#filter-risk").value;
+      const visible = rows.filter((row) => {
+        if (state.onlyAlerts && !row.en_alerta) return false;
+        if (reason && row.motivo !== reason) return false;
+        if (risk && priority(row.probabilidad) !== risk) return false;
+        const text = `${row.id_contrato} ${row.id_cuota || ""} ${row.n_cuota || ""}`.toLowerCase();
+        return !search || text.includes(search);
+      });
+      $("#only-alerts").textContent = state.onlyAlerts ? "Mostrar todos ↑" : "Solo alertas ↓";
+      $("#case-list").innerHTML = visible.length ? visible.slice(0, 100).map((row) => {
+        const isQuota = state.level === "cuota";
+        const id = isQuota ? row.id_cuota : row.id_contrato;
+        const label = isQuota ? `Cuota ${row.n_cuota} · vence ${formatDate(row.fecha_vencimiento)}` : `Producto ${row.producto || "—"} · ${row.confianza} confianza`;
+        const reasonText = MOTIVES[row.motivo] || row.motivo;
+        return `<button type="button" class="case-row" data-open-case="${esc(id)}" aria-label="Ver detalle de ${esc(id)}">
+          <span class="case-main"><span class="case-id">${esc(row.id_contrato)}${isQuota ? ` · C${esc(row.n_cuota)}` : ""}</span><span class="case-sub">${esc(label)}</span></span>
+          <span class="reason">${esc(reasonText)}</span>
+          <span class="risk-cell"><span class="risk-track"><i class="risk-fill" style="width:${Math.round(row.probabilidad * 100)}%"></i></span><b class="risk-value">${pct(row.probabilidad)}</b></span>
+          <span class="badge ${priority(row.probabilidad)}">${priorityName(row.probabilidad)}</span><span class="arrow" aria-hidden="true">›</span>
+        </button>`;
+      }).join("") : '<div class="empty-state">No hay casos que coincidan. Prueba otro filtro o muestra todos los casos.</div>';
+    }
+
+    function formatDate(value) {
+      if (!value) return "—";
+      const [year, month, day] = value.slice(0, 10).split("-");
+      return `${day}/${month}/${year}`;
+    }
+
+    function updateExport() {
+      const level = state.level;
+      const run = level === "cuota" ? state.quotaRun : state.contractRun;
+      const link = $("#export-button");
+      const nav = $("#export-nav");
+      if (!run) {
+        link.classList.add("hidden");
+        nav.setAttribute("aria-disabled", "true");
+        nav.title = "No hay una corrida publicada para este nivel";
+        return;
+      }
+      const mockParam = run.origen === "mock" ? "&permitir_mock=true" : "";
+      const href = `/api/v1/export.csv?nivel=${level}${mockParam}`;
+      link.href = href;
+      link.classList.remove("hidden");
+      link.title = run.origen === "mock" ? "CSV de demostración, no es un entregable" : "Descargar predicciones";
+      nav.href = href;
+      nav.setAttribute("aria-disabled", "false");
+      nav.onclick = run.origen === "mock" ? (event) => {
+        if (!window.confirm("Este archivo contiene predicciones ficticias de la demo y no es un entregable válido. ¿Descargarlo de todos modos?")) {
+          event.preventDefault();
+        } else {
+          toast("Descargando CSV de demostración; no lo presentes como entregable.");
+        }
+      } : null;
+    }
+
+    function setLevel(level) {
+      state.level = level;
+      $$("[data-level]").forEach((button) => {
+        const active = button.dataset.level === level;
+        button.classList.toggle("active", active);
+        button.setAttribute("aria-selected", String(active));
+      });
+      updateExport();
+      render();
+    }
+
+    async function openCase(id) {
+      const row = currentRows().find((item) => (state.level === "cuota" ? item.id_cuota : item.id_contrato) === id);
+      if (!row) return;
+      state.selected = { ...row, kind: state.level };
+      state.detail = null;
+      state.analysis = null;
+      $("#case-dialog").showModal();
+      $("#dialog-content").innerHTML = '<div class="loading">Cargando señales, pagos y contexto de la unidad…</div>';
+      try {
+        state.detail = await request(`/api/v1/contratos/${encodeURIComponent(row.id_contrato)}`);
+        if (state.detail.analisis) state.analysis = state.detail.analisis;
+        renderDialog();
+      } catch (e) {
+        if (e.status === 401) {
+          $("#case-dialog").close();
+          $("#app-shell").classList.add("hidden");
+          $("#login-screen").classList.remove("hidden");
+          return;
+        }
+        toast(e.message, true);
+        state.detail = null;
+        renderDialog();
+      }
+    }
+
+    function evidenceText(evidence) {
+      const name = SIGNALS[evidence.senal] || evidence.senal.replaceAll("_", " ");
+      const unit = evidence.unidad ? ` ${evidence.unidad}` : "";
+      const usual = evidence.habitual == null ? "" : ` · referencia ${evidence.habitual}${unit}`;
+      return `${name}: ${evidence.valor}${unit}${usual}`;
+    }
+
+    function renderDialog() {
+      const row = state.selected;
+      if (!row) return;
+      const quota = row.kind === "cuota";
+      const contract = state.detail?.contrato;
+      const cuotaFicha = quota ? state.detail?.cuotas?.find((item) => item.n_cuota === row.n_cuota) : null;
+      const evidence = quota
+        ? cuotaFicha?.prediccion?.evidencias || []
+        : state.detail?.contrato?.evidencias || [];
+      const indicators = quota ? cuotaFicha?.prediccion?.indicadores : contract?.indicadores;
+      const reason = MOTIVES[row.motivo] || row.motivo;
+      const confidence = row.confianza || "sin dato";
+      const confidenceCopy = row.dias_con_senal == null
+        ? "No hay información GPS suficiente para estimar la actividad. No se interpreta como cero kilómetros."
+        : `${row.dias_con_senal} días con señal disponible · ${confidence} confianza.`;
+      const details = indicators ? [
+        ["Días observados", indicators.dias_observados == null ? "Sin dato" : indicators.dias_observados],
+        ["Uso relativo", indicators.uso_relativo == null ? "Sin dato" : `${Math.round(indicators.uso_relativo * 100)}% del habitual`],
+        ["Pagos a tiempo", indicators.pagos_a_tiempo == null || indicators.pagos_evaluados == null ? "Sin dato" : `${indicators.pagos_a_tiempo} de ${indicators.pagos_evaluados}`],
+        ["Variación del día de pago", indicators.variacion_dias_pago == null ? "Sin dato" : `${indicators.variacion_dias_pago} días`],
+      ].map(([label, value]) => `<div class="detail-metric"><span>${esc(label)}</span><b>${esc(value)}</b></div>`).join("") : "";
+      const agentHtml = state.analysis ? renderAnalysis(state.analysis) : `
+        <div class="agent-box">
+          <h3>Asistente de cobranza</h3>
+          <p>${quota ? "El agente de esta demo recomienda a nivel de contrato; la predicción de esta cuota se mantiene separada." : "Pide una recomendación con un motivo, una acción y un mensaje amable para revisión."}</p>
+          ${quota ? "" : '<button id="ask-agent" class="button dark" type="button">Pedir recomendación al agente ↗</button>'}
+        </div>`;
+      const history = (state.detail?.decisiones || []).slice(0, 3);
+      const historyHtml = history.length ? `<div class="detail-section"><h3>Decisiones recientes</h3><ul class="detail-list">${history.map((item) => `<li><b>${esc(item.tipo)}</b> · ${esc(item.usuario)} · ${formatDate(item.creada_en)}</li>`).join("")}</ul></div>` : "";
+      $("#dialog-content").innerHTML = `
+        <div class="dialog-head">
+          <div><span class="eyebrow">${quota ? "Riesgo por cuota" : "Ficha de contrato"} · ${esc(confidence)} confianza</span>
+            <h2 id="dialog-title">${esc(row.id_contrato)}${quota ? ` · Cuota ${esc(row.n_cuota)}` : ""}</h2>
+            <p class="panel-sub">${quota ? `Vence ${formatDate(row.fecha_vencimiento)} · datos GPS hasta ${formatDate(row.datos_hasta)}` : `Producto ${esc(contract?.producto || row.producto || "—")} · corte ${formatDate(state.detail?.corrida?.fecha_corte)}`}</p></div>
+          <button class="dialog-close" type="button" data-close-dialog aria-label="Cerrar">×</button>
+        </div>
+        <div class="detail-prob"><span class="badge ${priority(row.probabilidad)}">${priorityName(row.probabilidad)}</span><div><strong>${pct(row.probabilidad)}</strong><p>Probabilidad estimada de atraso de 7 o más días · motivo: <b>${esc(reason)}</b></p></div></div>
+        <div class="detail-section"><h3>Señales y confianza</h3><p class="panel-sub">${esc(confidenceCopy)}</p>
+          ${evidence.length ? `<ul class="detail-list" style="margin-top:9px">${evidence.map((item) => `<li>${esc(evidenceText(item))}</li>`).join("")}</ul>` : '<div class="empty-state" style="padding:12px 0">No hay evidencia adicional disponible para esta fila.</div>'}
+        </div>
+        ${details ? `<div class="detail-section"><h3>Indicadores</h3><div class="detail-grid">${details}</div></div>` : ""}
+        ${agentHtml}${historyHtml}
+        <div class="dialog-footer"><span>Requiere revisión humana · nunca se envía un mensaje automáticamente</span><button class="button ghost" type="button" data-close-dialog>Cerrar ficha</button></div>`;
+    }
+
+    function renderAnalysis(analysis) {
+      const tries = analysis.intentos?.map((item) => `${item.proveedor}: ${item.resultado}`).join(" · ") || "sin llamadas a proveedores externos";
+      const source = analysis.origen === "api" ? `IA · ${analysis.proveedor}` : analysis.origen === "plantilla" ? "Respaldo de plantilla" : "Agente simulado local";
+      return `<div class="agent-box">
+        <h3>Propuesta del agente · ${esc(ACTIONS[analysis.accion] || analysis.accion)}</h3>
+        <p><b>Motivo:</b> ${esc(MOTIVES[analysis.motivo] || analysis.motivo)}</p>
+        ${analysis.mensaje ? `<blockquote>${esc(analysis.mensaje)}</blockquote>` : '<p>Gestión interna: no se genera mensaje para la persona titular.</p>'}
+        ${analysis.requiere_autorizacion ? '<div class="dialog-alert">Esta opción requiere autorización de la empresa antes de ofrecerse. Aún no se ha enviado nada.</div>' : ""}
+        ${analysis.aviso ? `<div class="dialog-alert">El proveedor de IA no respondió como se esperaba; se muestra la alternativa de respaldo: ${esc(analysis.aviso)}.</div>` : ""}
+        <div class="agent-meta">${esc(source)} · ${esc(tries)} · revisión humana obligatoria</div>
+        <div class="field decision-comment"><label for="decision-comment">Comentario para el registro (obligatorio al descartar o evaluar una pausa)</label><textarea id="decision-comment" placeholder="Añade contexto para el siguiente gestor…"></textarea></div>
+        <div class="decision-actions">
+          <button id="approve-analysis" class="button" type="button">Aprobar propuesta</button>
+          <button id="discard-analysis" class="button danger" type="button">Descartar con comentario</button>
+        </div>
+      </div>`;
+    }
+
+    async function askAgent() {
+      const button = $("#ask-agent");
+      if (!button || !state.selected) return;
+      button.disabled = true;
+      button.textContent = "Revisando el caso…";
+      try {
+        state.analysis = await request(`/api/v1/contratos/${encodeURIComponent(state.selected.id_contrato)}/analisis`, { method: "POST" });
+        renderDialog();
+      } catch (e) {
+        toast(e.message, true);
+        button.disabled = false;
+        button.textContent = "Pedir recomendación al agente ↗";
+      }
+    }
+
+    async function saveDecision(type) {
+      if (!state.analysis || !state.selected) return;
+      const comment = $("#decision-comment")?.value.trim() || "";
+      if (type === "descartar" && comment.length < 3) return toast("Escribe un comentario de al menos 3 caracteres para descartar.", true);
+      if (type === "aprobar" && state.analysis.accion === "evaluar_pausa" && comment.length < 3) return toast("Para evaluar una pausa, registra la confirmación de la persona.", true);
+      const body = { analisis_id: state.analysis.id, tipo: type };
+      if (comment) body.comentario = comment;
+      const buttons = $$(".decision-actions button");
+      buttons.forEach((button) => { button.disabled = true; });
+      try {
+        const decision = await request(`/api/v1/contratos/${encodeURIComponent(state.selected.id_contrato)}/decisiones`, {
+          method: "POST", body: JSON.stringify(body),
+        });
+        toast(decision.tipo === "aprobar" ? "Propuesta aprobada y registrada; no se envió ningún mensaje." : "Caso descartado y comentario registrado.");
+        await loadBoard();
+        state.detail = await request(`/api/v1/contratos/${encodeURIComponent(state.selected.id_contrato)}`);
+        state.analysis = state.detail.analisis;
+        renderDialog();
+      } catch (e) {
+        toast(e.message, true);
+        buttons.forEach((button) => { button.disabled = false; });
+      }
+    }
+
+    async function logout() {
+      try { await request("/api/v1/sesion", { method: "DELETE" }); } catch (e) { toast(e.message, true); return; }
+      state.contracts = []; state.quotas = []; state.contractRun = null; state.quotaRun = null;
+      $("#case-dialog").close();
+      $("#app-shell").classList.add("hidden");
+      $("#login-screen").classList.remove("hidden");
+    }
+
+    $("#login-form").addEventListener("submit", login);
+    $("#create-runs").addEventListener("click", createRuns);
+    $("#sync-model").addEventListener("click", syncModel);
+    $("#refresh").addEventListener("click", loadBoard);
+    $("#logout").addEventListener("click", logout);
+    $("#only-alerts").addEventListener("click", () => { state.onlyAlerts = !state.onlyAlerts; renderCases(currentRows()); });
+    $("#search-cases").addEventListener("input", () => renderCases(currentRows()));
+    $("#filter-reason").addEventListener("change", () => renderCases(currentRows()));
+    $("#filter-risk").addEventListener("change", () => renderCases(currentRows()));
+    $$("[data-level]").forEach((button) => button.addEventListener("click", () => setLevel(button.dataset.level)));
+    $$(".side-nav a[data-nav]").forEach((link) => link.addEventListener("click", () => {
+      $$(".side-nav a[data-nav]").forEach((item) => item.classList.toggle("active", item === link));
+    }));
+    $("#case-list").addEventListener("click", (event) => {
+      const row = event.target.closest("[data-open-case]");
+      if (row) openCase(row.dataset.openCase);
+    });
+    $("#dialog-content").addEventListener("click", (event) => {
+      if (event.target.closest("[data-close-dialog]")) $("#case-dialog").close();
+      if (event.target.closest("#ask-agent")) askAgent();
+      if (event.target.closest("#approve-analysis")) saveDecision("aprobar");
+      if (event.target.closest("#discard-analysis")) saveDecision("descartar");
+    });
+    $("#case-dialog").addEventListener("click", (event) => {
+      if (event.target === $("#case-dialog")) $("#case-dialog").close();
+    });
+    $("#export-button").addEventListener("click", (event) => {
+      const run = state.level === "cuota" ? state.quotaRun : state.contractRun;
+      if (run?.origen === "mock") {
+        if (!window.confirm("Este archivo contiene predicciones ficticias de la demo y no es un entregable válido. ¿Descargarlo de todos modos?")) {
+          event.preventDefault();
+        } else {
+          toast("Descargando CSV de demostración; no lo presentes como entregable.");
+        }
+      }
+    });
+  </script>
+</body>
+</html>
