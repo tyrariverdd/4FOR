@@ -1,0 +1,27 @@
+{
+  "name": "motor-4for-worker",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "kv:local": "wrangler kv bulk put ../salida/publicacion/kv_datos.json --binding DATOS --local && wrangler kv bulk put ../salida/publicacion/kv_actual.json --binding DATOS --local",
+    "publicar": "wrangler kv bulk put ../salida/publicacion/kv_datos.json --binding DATOS --remote && wrangler kv bulk put ../salida/publicacion/kv_actual.json --binding DATOS --remote",
+    "deploy": "wrangler deploy",
+    "check": "wrangler types && tsc --noEmit",
+    "test": "vitest run",
+    "latencia": "vitest run test/latencia.test.ts"
+  },
+  "dependencies": {
+    "hono": "^4.13.23"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.10.1",
+    "@hono/zod-openapi": "^1.6.3",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.169.1",
+    "zod": "^4.6.7"
+  }
+}
