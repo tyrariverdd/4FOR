@@ -24,6 +24,8 @@ export interface Entorno {
   GEMINI_AUTORIZADO_DATOS_REALES?: string;
   AGENTE_AUTORIZADO_DATOS_REALES?: string;
   AGENTE_CADENA?: string;
+  AGENTE_PRINCIPAL?: string;
+  AGENTE_MODELO_GEMINI?: string;
   AGENTE_MODELO_GROQ?: string;
   AGENTE_MODELO_DEEPSEEK?: string;
   AGENTE_MODELO_OPENROUTER?: string;

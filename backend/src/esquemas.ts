@@ -129,7 +129,9 @@ export const PropuestaAgente = z.strictObject({
 });
 export const PROVEEDORES = ["gemini", "groq", "deepseek", "openrouter"] as const;
 export const RESULTADOS_INTENTO = ["ok", "sin_clave", "tiempo_agotado", "limite_alcanzado", "error", "respuesta_invalida", "rechazada_por_verificador", "ubicacion_no_soportada"] as const;
-export const IntentoAgente = z.strictObject({ proveedor: z.enum(PROVEEDORES), resultado: z.enum(RESULTADOS_INTENTO) });
+/** Quién puede responder un análisis: el agente del equipo (carpeta agente/) o un proveedor de la cadena de respaldo. */
+export const ORIGENES_IA = ["equipo", ...PROVEEDORES] as const;
+export const IntentoAgente = z.strictObject({ proveedor: z.enum(ORIGENES_IA), resultado: z.enum(RESULTADOS_INTENTO) });
 export const Analisis = PropuestaAgente.extend({
   id: z.string(),
   id_contrato: z.string(),
@@ -140,7 +142,7 @@ export const Analisis = PropuestaAgente.extend({
   complementaria: z.literal("revision_tecnica").nullable().describe("Gestión adicional cuando el motivo es sin_senal y la acción es otra"),
   origen: z.enum(["mock", "api", "plantilla"]),
   aviso: z.string().nullable(),
-  proveedor: z.enum(PROVEEDORES).nullable().describe("Proveedor de IA que respondió; null con el agente simulado o la plantilla"),
+  proveedor: z.enum(ORIGENES_IA).nullable().describe("Quién respondió: «equipo» (agente principal) o un proveedor del respaldo; null con el agente simulado o la plantilla"),
   intentos: z.array(IntentoAgente).describe("Proveedores probados, en orden, con su resultado"),
   creado_en: z.string(),
 }).openapi("Analisis");
@@ -294,6 +296,7 @@ export type PrediccionModelo = z.infer<typeof PrediccionModelo>;
 export type PrediccionCuota = z.infer<typeof PrediccionCuota>;
 export type PropuestaAgente = z.infer<typeof PropuestaAgente>;
 export type Proveedor = (typeof PROVEEDORES)[number];
+export type OrigenIa = (typeof ORIGENES_IA)[number];
 export type IntentoAgente = z.infer<typeof IntentoAgente>;
 export type Contrato = z.infer<typeof Contrato>;
 export type Cuota = z.infer<typeof Cuota>;

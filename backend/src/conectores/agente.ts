@@ -1,5 +1,6 @@
 import { ErrorApp, modoDatos, opcion, type Entorno } from "../entorno";
-import { ACCIONES, MOTIVOS, PROVEEDORES, PropuestaAgente, type IntentoAgente, type Motivo, type Proveedor, type Reglas } from "../esquemas";
+import { Agente as AgenteEquipo } from "../../../agente/agente";
+import { ACCIONES, ACCIONES_SIN_MENSAJE, MOTIVOS, PROVEEDORES, PropuestaAgente, type IntentoAgente, type Motivo, type OrigenIa, type Proveedor, type Reglas } from "../esquemas";
 import { accionesPermitidas, type ContextoAcciones } from "../servicios/motivos";
 import { motivosPermitidos, verificar, type Prediccion } from "../servicios/verificador";
 import { pedirJson } from "./http";
@@ -60,7 +61,7 @@ function autorizadoParaDatosReales(env: Entorno): boolean {
 export interface ResultadoAgente {
   propuesta: PropuestaAgente;
   origen: "mock" | "api" | "plantilla";
-  proveedor: Proveedor | null;
+  proveedor: OrigenIa | null;
   intentos: IntentoAgente[];
   aviso: string | null;
 }
@@ -86,8 +87,15 @@ export async function proponer(env: Entorno, c: Caso): Promise<ResultadoAgente> 
   const autorizado = autorizadoParaDatosReales(env);
   if (modoDatos(env) === "reales" && !autorizado) return respaldo("agente_no_autorizado", []);
 
-  const limiteTotal = Date.now() + TIEMPO_TOTAL_MS;
   const intentos: IntentoAgente[] = [];
+  // Agente principal: el del equipo (carpeta agente/). Si no logra una propuesta válida, sigue la cadena del backend como respaldo.
+  if (principalAgente(env) === "equipo") {
+    const r = await conEquipo(env, c);
+    intentos.push({ proveedor: "equipo", resultado: r.resultado });
+    if (r.propuesta) return { propuesta: r.propuesta, origen: "api", proveedor: "equipo", intentos, aviso: null };
+  }
+
+  const limiteTotal = Date.now() + TIEMPO_TOTAL_MS;
   let aviso = "agente_sin_proveedores";
   for (const proveedor of cadena) {
     const clave = claveDe(env, proveedor);
@@ -109,6 +117,83 @@ export async function proponer(env: Entorno, c: Caso): Promise<ResultadoAgente> 
     }
   }
   return respaldo(aviso, intentos);
+}
+
+export const principalAgente = (env: Entorno) => opcion("AGENTE_PRINCIPAL", env.AGENTE_PRINCIPAL ?? "backend", ["equipo", "backend"] as const);
+
+const TIEMPO_EQUIPO_MS = 30_000;
+
+/** Caso del protocolo de cobranza que corresponde a cada motivo del backend (texto que el agente del equipo ya conoce). */
+const CASO_PROTOCOLO: Record<Motivo, string> = {
+  atraso_grande: "Atraso grande",
+  sin_senal: "Falla de señal GPS",
+  unidad_detenida: "Vehículo detenido (posible mantenimiento)",
+  menos_trabajo: "Km bajos: ingresos bajos",
+  pagos_irregulares: "Fechas de pago inestables",
+  trabaja_pero_se_atrasa: "Km normales con riesgo de atraso",
+  atraso_recurrente: "Riesgo por historial de pagos",
+  riesgo_por_revisar: "Riesgo por historial de pagos",
+  sin_alerta: "Sin alerta",
+};
+
+/**
+ * Llama al agente del equipo con las acciones que permite el protocolo. Nunca le envía el id del contrato
+ * (usa uno aleatorio) y verifica su respuesta con las mismas reglas que el resto: si algo falla, devuelve propuesta null.
+ */
+async function conEquipo(env: Entorno, c: Caso): Promise<{ propuesta: PropuestaAgente | null; resultado: IntentoAgente["resultado"] }> {
+  const p = c.prediccion;
+  const ev = Object.fromEntries(p.evidencias.map((e) => [e.senal, e]));
+  const km = ev.km_por_dia;
+  const alerta = {
+    id_contrato: crypto.randomUUID(),
+    probabilidad: p.probabilidad,
+    prioridad: c.contexto.en_alerta ? "alta" : "media",
+    caso: CASO_PROTOCOLO[p.motivo],
+    ...(km ? { km_rec: km.valor, ...(km.habitual ? { cambio_km: km.valor / km.habitual - 1 } : {}) } : {}),
+    ...(ev.dias_trabajados_7d ? { dias_trab: ev.dias_trabajados_7d.valor } : {}),
+  };
+  const agente = new AgenteEquipo({
+    env: {
+      AGENTE_CADENA: env.AGENTE_CADENA ?? "gemini",
+      GEMINI_API_KEY: env.GEMINI_API_KEY,
+      GROQ_API_KEY: env.GROQ_API_KEY,
+      DEEPSEEK_API_KEY: env.DEEPSEEK_API_KEY,
+      OPENROUTER_API_KEY: env.OPENROUTER_API_KEY,
+      AGENTE_MODELO_GEMINI: env.AGENTE_MODELO_GEMINI || env.GEMINI_MODELO,
+      AGENTE_MODELO_GROQ: env.AGENTE_MODELO_GROQ,
+      AGENTE_MODELO_DEEPSEEK: env.AGENTE_MODELO_DEEPSEEK,
+      AGENTE_MODELO_OPENROUTER: env.AGENTE_MODELO_OPENROUTER,
+    },
+  });
+  let tiempo: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const g = await Promise.race([
+      agente.gestionarCaso({
+        alerta,
+        acciones_permitidas: accionesPermitidas(p.motivo, c.contexto, c.reglas),
+        acciones_internas: [...ACCIONES_SIN_MENSAJE],
+        textos_prohibidos: c.reglas.textos_prohibidos,
+        max_caracteres_mensaje: c.reglas.max_caracteres_mensaje,
+      }),
+      new Promise<null>((r) => (tiempo = setTimeout(() => r(null), TIEMPO_EQUIPO_MS))),
+    ]);
+    if (!g) return { propuesta: null, resultado: "tiempo_agotado" };
+    // Si todas las acciones permitidas son internas, su agente responde sin IA a propósito (mensaje vacío): esa respuesta vale.
+    if (g.modelo_usado === "reglas_locales" && g.intentos.length) {
+      // Sin IA: sus reglas locales equivalen a la plantilla; mejor probar la cadena del backend.
+      const errores = g.intentos.map((i) => i.error ?? "");
+      const resultado = errores.length && errores.every((e) => e === "sin API key") ? "sin_clave" : errores.some((e) => e.includes("429") || e.includes("pausa")) ? "limite_alcanzado" : "error";
+      return { propuesta: null, resultado };
+    }
+    const x = PropuestaAgente.safeParse({ motivo: p.motivo, accion: g.accion, mensaje: g.mensaje, evidencias_usadas: [] });
+    if (!x.success) return { propuesta: null, resultado: "respuesta_invalida" };
+    if (verificar(x.data, p, c.reglas, c.contexto).length) return { propuesta: null, resultado: "rechazada_por_verificador" };
+    return { propuesta: x.data, resultado: "ok" };
+  } catch {
+    return { propuesta: null, resultado: "error" };
+  } finally {
+    if (tiempo !== undefined) clearTimeout(tiempo);
+  }
 }
 
 const claveDe = (env: Entorno, p: Proveedor): string | undefined =>

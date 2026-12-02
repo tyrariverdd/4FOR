@@ -87,6 +87,7 @@ beforeEach(async () => {
     SESSION_SECRET: "secreto-de-prueba-con-mas-de-32-caracteres",
     MODELO_API_KEY: "k-modelo",
     GEMINI_API_KEY: "k-gemini",
+    AGENTE_PRINCIPAL: "backend",
     MODELO_MODO: "api",
     MODELO_API_URL: BASE,
   };

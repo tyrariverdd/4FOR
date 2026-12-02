@@ -237,14 +237,16 @@ Cada análisis incluye `proveedor` (quién respondió; `null` con el agente simu
 
 Con `DATOS=reales`, ningún proveedor recibe datos sin `AGENTE_AUTORIZADO_DATOS_REALES=si` (`GEMINI_AUTORIZADO_DATOS_REALES=si` sigue valiendo). Ningún proveedor recibe el identificador del contrato.
 
-La carpeta `agente/` del repositorio contiene la versión por lotes en Python.
+Con `AGENTE_PRINCIPAL=equipo` (el valor del despliegue) responde primero el agente de la carpeta `agente/` (`gestionarCaso`). Recibe solo las acciones que permite el protocolo y un identificador aleatorio. Su propuesta pasa por el mismo verificador. Si no responde con IA o su propuesta no pasa, sigue la cadena de `AGENTE_CADENA` como respaldo. En `intentos` aparece como `equipo`. Con `AGENTE_PRINCIPAL=backend` solo se usa la cadena.
+
+La carpeta `agente/` también contiene la versión por lotes en Python.
 
 ## Frontend
 
-En Vercel, reenviar `/api/*` al Worker con `vercel.json`:
+La página está en `frontend/index.html`. En Vercel, el directorio raíz del proyecto es `backend/frontend`. Su `vercel.json` reenvía `/api/*` al Worker:
 
 ```json
-{ "rewrites": [{ "source": "/api/:path*", "destination": "https://TU-WORKER.workers.dev/api/:path*" }] }
+{ "rewrites": [{ "source": "/api/:path*", "destination": "https://cobranza-preventiva-backend.4for-hackcis.workers.dev/api/:path*" }] }
 ```
 
 - El navegador llama siempre a `/api/...` del mismo dominio, sin CORS.
